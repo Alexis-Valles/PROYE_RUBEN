@@ -2,7 +2,7 @@
   "name": "bison-delivery-api",
   "version": "1.0.0",
   "private": true,
-  "description": "API REST de Bison Delivery (Node.js + mysql2) sobre la BD cafeteria_tec2",
+  "description": "API REST de Bison Delivery (Node.js + pg) sobre la BD cafeteria_tec2 en Supabase (PostgreSQL)",
   "type": "module",
   "main": "src/servidor.js",
   "scripts": {
@@ -11,14 +11,13 @@
     "verificar": "node scripts/verificar-sintaxis.js",
     "prueba": "node --env-file-if-exists=.env scripts/prueba-flujo.js",
     "hash": "node scripts/generar-hash.js",
-    "supabase:instalar": "node --env-file-if-exists=.env scripts/instalar-supabase.js",
-    "supabase:probar": "node --env-file-if-exists=.env scripts/probar-procedural-supabase.js"
+    "bd:instalar": "node --env-file-if-exists=.env scripts/instalar-bd.js",
+    "bd:probar": "node --env-file-if-exists=.env scripts/probar-procedural.js"
   },
   "engines": {
     "node": ">=22.9"
   },
   "dependencies": {
-    "mysql2": "^3.11.0",
     "pg": "^8.23.1"
   }
 }

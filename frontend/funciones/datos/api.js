@@ -46,7 +46,7 @@ async function llamarApi(ruta, { metodo = 'GET', cuerpo, comoArchivo = false } =
 
 /* ---------- Conversión de filas de la API ---------- */
 
-/** Convierte 'AAAA-MM-DD HH:MM:SS' de MySQL a ISO para `new Date()`. */
+/** Convierte 'AAAA-MM-DD HH:MM:SS' de la API a ISO para `new Date()`. */
 function fechaDesdeBd(textoFecha) {
   return textoFecha ? String(textoFecha).replace(' ', 'T') : null;
 }

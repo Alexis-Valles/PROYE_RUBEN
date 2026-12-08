@@ -1,6 +1,6 @@
 /**
  * Indicadores del panel, reportes de la base de datos, tabla de privilegios y exportación CSV.
- * Todo se calcula en MySQL (vistas v_reporte_*); aquí solo se dibuja lo que devuelve la API.
+ * Todo se calcula en PostgreSQL (vistas v_reporte_*); aquí solo se dibuja lo que devuelve la API.
  * Depende de: utilidades.js, estado-aplicacion.js
  */
 
@@ -145,21 +145,31 @@ function representarDetalleDeReportes() {
   if (estadoAplicacion.conectividad) contenedor.append(crearTarjetaDeConectividad(estadoAplicacion.conectividad));
 }
 
-/** Misma consulta contra MySQL y Supabase (PostgreSQL): versión, usuario, tiempo y catálogo. */
+/** Conectividad con Supabase (driver pg): motor, versión, cuenta de cada perfil y consulta preparada. */
 function crearTarjetaDeConectividad(conectividad) {
   const tarjeta = document.createElement('section');
   tarjeta.className = 'tarjeta';
   const titulo = document.createElement('h2');
-  titulo.textContent = 'Conectividad: MySQL y Supabase';
+  titulo.textContent = 'Conectividad: Supabase (driver pg)';
   tarjeta.append(titulo);
 
-  const motores = [conectividad.mysql, conectividad.supabase];
+  const resumen = document.createElement('p');
+  resumen.className = 'nota';
+  if (conectividad.ok === false) {
+    resumen.textContent = `No disponible: ${conectividad.error}`;
+  } else {
+    const version = conectividad.version ? String(conectividad.version).split(' ').slice(0, 2).join(' ') : '—';
+    resumen.textContent = `${conectividad.motor} · ${version} · esquema ${conectividad.esquema} · `
+      + `${conectividad.filas.length} productos en ${conectividad.ms} ms`;
+  }
+  tarjeta.append(resumen);
+
   const columnas = [
-    ['Motor', (m) => m.motor],
-    ['Versión', (m) => (m.version ? String(m.version).split(' ').slice(0, 2).join(' ') : '—')],
-    ['Usuario', (m) => m.usuario ?? '—'],
-    ['Tiempo', (m) => (m.ms === undefined ? '—' : `${m.ms} ms`)],
-    ['Productos', (m) => (m.filas ? m.filas.length : '—')],
+    ['Perfil de la app', (c) => c.rol_app],
+    ['Rol de BD', (c) => c.rol_bd],
+    ['current_user', (c) => (c.ok ? c.usuario_actual : '—')],
+    ['session_user', (c) => (c.ok ? c.usuario_sesion : '—')],
+    ['Estado', (c) => (c.ok ? 'Conectado' : `No disponible: ${c.error}`)],
   ];
   const contenedor = document.createElement('div');
   contenedor.className = 'tabla-contenedor';
@@ -171,37 +181,25 @@ function crearTarjetaDeConectividad(conectividad) {
     encabezado.append(celda);
   });
   const cuerpo = tabla.createTBody();
-  motores.forEach((motor) => {
+  (conectividad.cuentas ?? []).forEach((cuenta) => {
     const fila = cuerpo.insertRow();
-    if (motor.ok === false) {
-      fila.insertCell().textContent = 'PostgreSQL (Supabase)';
-      const celdaError = fila.insertCell();
-      celdaError.colSpan = columnas.length - 1;
-      celdaError.textContent = `No disponible: ${motor.error}`;
-      return;
-    }
-    columnas.forEach(([, valor]) => { fila.insertCell().textContent = valor(motor); });
+    columnas.forEach(([, valor]) => { fila.insertCell().textContent = valor(cuenta); });
   });
   contenedor.append(tabla);
   tarjeta.append(contenedor);
 
-  motores.filter((motor) => motor.sql).forEach((motor) => {
+  if (conectividad.sql) {
     const linea = document.createElement('p');
     linea.className = 'nota';
     const codigo = document.createElement('code');
-    codigo.textContent = motor.sql;
-    linea.append(`${motor.motor}: `, codigo);
+    codigo.textContent = conectividad.sql;
+    linea.append('Consulta preparada: ', codigo);
     tarjeta.append(linea);
-  });
-
-  const coincidencia = document.createElement('p');
-  coincidencia.className = 'nota';
-  coincidencia.textContent = `Los dos motores devuelven el mismo catálogo: ${conectividad.coinciden ? 'sí' : 'no'}`;
-  tarjeta.append(coincidencia);
+  }
   return tarjeta;
 }
 
-/** Matriz rol × operación probada en vivo contra MySQL (solo administrador). */
+/** Matriz rol × operación probada en vivo contra PostgreSQL (solo administrador). */
 function crearTablaDePrivilegios(privilegios) {
   const columnas = [
     ['rol', 'Cuenta / rol de BD'],
@@ -214,7 +212,7 @@ function crearTablaDePrivilegios(privilegios) {
     });
     return fila;
   });
-  return crearTablaDeReporte('Privilegios por rol, probados en vivo contra MySQL', columnas, filas);
+  return crearTablaDeReporte('Privilegios por rol, probados en vivo contra PostgreSQL', columnas, filas);
 }
 
 /* ---------- CSV ---------- */

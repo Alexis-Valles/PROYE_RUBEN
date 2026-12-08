@@ -1,11 +1,13 @@
 /**
- * Prueba el SQL procedural de la copia PostgreSQL (funciones, procedimientos
- * y triggers de database/postgres/procedural.sql) contra el seed instalado.
- * Cada prueba corre en su propia transacción y SIEMPRE termina en ROLLBACK:
- * no deja datos. Termina con código 1 si alguna prueba falla.
+ * Prueba el SQL procedural (funciones, procedimientos y triggers de
+ * database/procedural.sql) y los privilegios de los roles (database/roles.sql)
+ * contra el seed instalado. Cada prueba corre en su propia transacción y
+ * SIEMPRE termina en ROLLBACK: no deja datos. Termina con código 1 si alguna
+ * prueba falla.
  *
- * Uso: npm run supabase:probar
- * Variables (.env): SUPABASE_ADMIN_URL, SUPABASE_SCHEMA (cafeteria_tec2)
+ * Uso: npm run bd:probar
+ * Variables (.env): SUPABASE_ADMIN_URL, SUPABASE_SCHEMA (cafeteria_tec2),
+ *                   DB_PASS_ESTUDIANTE y SUPABASE_TENANT (prueba de privilegios)
  *
  * Ids del seed.sql: estudiante 1 (Alex, activo); personal de cafetería 3
  * (Elena, cafetería 1); repartidor 6 (Luis, disponible); ubicación 1;
@@ -60,6 +62,58 @@ async function esperaError(sql, params, patron) {
 
 const existencias = async idProducto =>
   (await fila('SELECT existencias FROM inventario WHERE id_producto = $1', [idProducto])).existencias;
+
+/**
+ * Privilegios: conectado como bison_estudiante (la cuenta que usa la API), un
+ * INSERT directo en pedido falla con 42501 y CALL sp_crear_pedido funciona
+ * (los procedimientos son SECURITY DEFINER). Todo termina en ROLLBACK.
+ */
+async function pruebaPrivilegios() {
+  const nombre = 'j. bison_estudiante: INSERT directo en pedido => 42501; CALL sp_crear_pedido funciona';
+  const claveEstudiante = process.env.DB_PASS_ESTUDIANTE;
+  if (!claveEstudiante) {
+    fallos += 1;
+    console.error(`✗ ${nombre}
+    Falta DB_PASS_ESTUDIANTE (lo genera npm run bd:instalar)`);
+    return;
+  }
+  const destino = new URL(urlAdmin);
+  const tenant = process.env.SUPABASE_TENANT?.trim() || decodeURIComponent(destino.username).split('.').slice(1).join('.');
+  const usuario = process.env.DB_USER_ESTUDIANTE?.trim() || 'bison_estudiante';
+  const estudiante = new pg.Client({
+    host: destino.hostname, port: Number(destino.port || 5432), database: destino.pathname.slice(1) || 'postgres',
+    user: tenant ? `${usuario}.${tenant}` : usuario, password: claveEstudiante, ssl: { rejectUnauthorized: false },
+  });
+  try {
+    await estudiante.connect();
+    await estudiante.query(`SET search_path TO ${estudiante.escapeIdentifier(esquema)}`);
+    assert.equal((await estudiante.query('SELECT current_user AS u')).rows[0].u, usuario);
+
+    await estudiante.query('BEGIN');
+    await assert.rejects(
+      estudiante.query('INSERT INTO pedido (id_estudiante, id_cafeteria, id_estado, id_metodo_entrega) VALUES (1, 1, 1, 1)'),
+      error => error.code === '42501');
+    await estudiante.query('ROLLBACK');
+
+    await estudiante.query('BEGIN');
+    await assert.rejects(estudiante.query('SELECT * FROM usuario'), error => error.code === '42501');
+    await estudiante.query('ROLLBACK');
+
+    await estudiante.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    const salida = (await estudiante.query(CALL_CREAR, [1, 'recogida', null, null,
+      JSON.stringify([{ id_producto: 6, cantidad: 1 }])])).rows[0];
+    assert.ok(Number.isInteger(salida.p_id_pedido), 'sin p_id_pedido');
+    await estudiante.query('ROLLBACK');
+    console.log(`✓ ${nombre}`);
+  } catch (error) {
+    fallos += 1;
+    console.error(`✗ ${nombre}
+    ${error.message}`);
+  } finally {
+    await estudiante.query('ROLLBACK').catch(() => {});
+    await estudiante.end().catch(() => {});
+  }
+}
 
 const CALL_CREAR = 'CALL sp_crear_pedido($1, $2, $3, $4, $5, NULL, NULL)';
 
@@ -146,6 +200,8 @@ try {
     assert.equal(entrega.id_repartidor, 6);
     await esperaError('CALL sp_asignar_repartidor($1, $2)', [4, 2], /ya tiene repartidor/);
   });
+
+  await pruebaPrivilegios();
 
   await prueba('i. sp_registrar_resena edita la reseña de un pedido entregado', 'READ COMMITTED', async () => {
     await cliente.query('CALL sp_registrar_resena($1, $2, $3, $4)', [1, 1, 3, 'Editada por la prueba']);

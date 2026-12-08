@@ -10,14 +10,13 @@ Base: `http://localhost:3000/api`. Todas las respuestas son JSON (excepto el CSV
 
 | HTTP | Origen | Ejemplo |
 |------|--------|---------|
-| 400 | validación, `restricción CHECK`, `llave foránea` | precio 0, calificación 6 |
+| 400 | validación, `restricción CHECK`, `restricción NOT NULL`, `longitud de columna`, `llave foránea (referencia inexistente)` | precio 0, calificación 6 |
 | 401 | sesión | token vencido o cuenta desactivada |
-| 403 | rol de la app o `privilegios del rol de BD` | estudiante creando productos |
-| 409 | `regla de negocio en la BD (SIGNAL)`, `restricción UNIQUE`, `llave foránea` | stock insuficiente, transición no permitida |
-| 502 | `supabase` | error devuelto por PostgreSQL/Supabase |
-| 503 | `conexión a Supabase` | Supabase no configurado o inalcanzable |
+| 403 | rol de la app o `privilegios del rol de BD` (SQLSTATE 42501) | estudiante creando productos |
+| 409 | `regla de negocio en la BD (RAISE)` (P0001), `restricción UNIQUE`, `llave foránea (registro en uso)`, conflicto de serialización (40001) | stock insuficiente, transición no permitida |
+| 503 | `conexión` | Supabase inalcanzable, credenciales inválidas o falta la contraseña de una cuenta `bison_*` |
 
-Los 502 y 503 de Supabase solo ocurren dentro del bloque `supabase` de `/conectividad` (como `{ "ok": false, "error": "…" }`): MySQL nunca se ve afectado y la ruta responde 200 igual.
+El mensaje de un `RAISE EXCEPTION` de la BD (SQLSTATE `P0001`) llega al cliente tal cual. Los códigos de PostgreSQL → HTTP están en el [README](README.md#errores-de-la-bd--http).
 
 En PowerShell, los ejemplos se pueden correr así (ajusta el método, la ruta y el cuerpo):
 
@@ -33,28 +32,27 @@ Invoke-RestMethod "$api/pedidos" -Headers @{ Authorization = "Bearer $t" }
 
 | Método | Ruta | Acceso | Qué hace |
 |--------|------|--------|----------|
-| GET | `/salud` | público | Versión de MySQL, cuenta (`bison_publico`) y rol activo (`rol_publico`) |
-| GET | `/diagnostico/privilegios` | admin | Ejecuta las mismas operaciones con cada cuenta `bison_*` y muestra cuáles permite o niega la BD |
-| GET | `/conectividad?categoria=` | público | Ejecuta la misma consulta sobre `v_catalogo` en MySQL (`?`) y en Supabase/PostgreSQL (`$1`) y compara las filas |
+| GET | `/salud` | público | Versión de PostgreSQL, cuenta de BD (`bison_publico`), base y esquema |
+| GET | `/diagnostico/privilegios` | admin | Ejecuta las mismas operaciones con cada cuenta `bison_*` y muestra cuáles permite o niega la BD (`42501`) |
+| GET | `/conectividad?categoria=` | público | Conectividad con Supabase (driver `pg`): motor y versión, `current_user` y `session_user` de cada perfil y una consulta preparada con `$1` sobre `v_catalogo` |
 
 ```http
 GET /api/salud
-→ 200 { "ok": true, "version": "8.0.45", "usuario_bd": "bison_publico@localhost", "rol_bd": "`rol_publico`@`%`", "base_datos": "cafeteria_tec2" }
+→ 200 { "ok": true, "version": "PostgreSQL 17.x …", "usuario_bd": "bison_publico", "base_datos": "postgres", "esquema": "cafeteria_tec2" }
 
 GET /api/conectividad
-→ 200 { "mysql":    { "ok": true, "motor": "MySQL", "version": "8.0.45", "usuario": "bison_publico@localhost", "ms": 1,
-                      "sql": "SELECT id_producto, nombre, precio FROM v_catalogo WHERE (? IS NULL OR id_categoria = ?) ORDER BY id_producto",
-                      "filas": [ { "id_producto": 1, "nombre": "…", "precio": … }, … 7 filas ] },
-        "supabase": { "ok": true, "motor": "PostgreSQL (Supabase)", "version": "PostgreSQL 17.12 …", "usuario": "bison_lectura", "ms": 170,
-                      "sql": "SELECT id_producto, nombre, precio FROM v_catalogo WHERE ($1::int IS NULL OR id_categoria = $1) ORDER BY id_producto",
-                      "filas": [ … 7 filas ] },
-        "coinciden": true }
+→ 200 { "ok": true, "motor": "PostgreSQL (Supabase)", "driver": "pg", "version": "PostgreSQL 17.x …",
+        "base_datos": "postgres", "esquema": "cafeteria_tec2", "ms": 170,
+        "sql": "SELECT id_producto, nombre, precio FROM v_catalogo WHERE ($1::int IS NULL OR id_categoria = $1) ORDER BY id_producto",
+        "filas": [ { "id_producto": 1, "nombre": "…", "precio": … }, … 7 filas ],
+        "cuentas": [ { "rol_app": "publico", "rol_bd": "rol_publico", "ok": true, "usuario_actual": "bison_publico", "usuario_sesion": "bison_publico" },
+                     … estudiante, cafeteria, repartidor y admin ] }
 
 GET /api/conectividad?categoria=2
-→ 200 { "mysql": { …, "filas": [ … 1 fila ] }, "supabase": { …, "filas": [ … 1 fila ] }, "coinciden": true }
+→ 200 { "ok": true, …, "filas": [ … 1 fila ], "cuentas": [ … ] }
 
-GET /api/conectividad          (sin variables SUPABASE_*)
-→ 200 { "mysql": { "ok": true, … }, "supabase": { "ok": false, "error": "Supabase no está configurado (variables SUPABASE_* en backend/.env)" }, "coinciden": false }
+GET /api/conectividad          (Supabase inalcanzable)
+→ 200 { "ok": false, "motor": "PostgreSQL (Supabase)", "error": "No hay conexión con Supabase (PostgreSQL).", "filas": [], "cuentas": [ { "ok": false, "error": "…" }, … ] }
 ```
 
 ## Autenticación
@@ -115,11 +113,11 @@ DELETE /api/productos/1        (ya tiene pedidos)
 
 | Método | Ruta | Acceso | Qué hace |
 |--------|------|--------|----------|
-| POST | `/pedidos` | estudiante | `CALL sp_crear_pedido` (transacción `SERIALIZABLE`) |
+| POST | `/pedidos` | estudiante | `CALL sp_crear_pedido` (transacción `SERIALIZABLE`; reintenta hasta 3 veces si PostgreSQL responde `40001`) |
 | GET | `/pedidos?estado=` | sesión | Estudiante: los suyos. Cafetería: los de su cafetería. Repartidor: asignados y libres. Admin: todos |
 | GET | `/pedidos/:id` | sesión | Pedido con líneas e historial |
 | GET | `/pedidos/:id/historial` | sesión | Auditoría (`v_historial_pedido`, llenada por triggers) |
-| PATCH | `/pedidos/:id/estado` | cafetería, admin, repartidor | `CALL sp_cambiar_estado`: la BD valida el rol y la transición |
+| PATCH | `/pedidos/:id/estado` | cafetería, admin, repartidor | `CALL sp_cambiar_estado` (transacción `READ COMMITTED`): la BD valida el rol y la transición |
 | POST | `/pedidos/:id/asignar` | repartidor | `CALL sp_asignar_repartidor` |
 | POST | `/pedidos/:id/resena` | estudiante | `CALL sp_registrar_resena` (1-5, solo entregados) |
 | GET | `/repartidor/disponibilidad` | repartidor | Disponibilidad propia |
@@ -136,7 +134,7 @@ POST /api/pedidos              (token de alex)
 
 POST /api/pedidos              (stock insuficiente: Combo Bison tiene 4)
 { "modalidad": "recogida", "lineas": [ { "id_producto": 6, "cantidad": 1 }, { "id_producto": 7, "cantidad": 10 } ] }
-→ 409 { "error": "Existencias insuficientes de Combo Bison (quedan 4)", "origen": "regla de negocio en la BD (SIGNAL)" }
+→ 409 { "error": "Existencias insuficientes de Combo Bison (quedan 4)", "origen": "regla de negocio en la BD (RAISE)" }
    (ROLLBACK: tampoco se descontó el café de la primera línea)
 
 PATCH /api/pedidos/5/estado    (token de elena)
@@ -148,7 +146,7 @@ POST /api/pedidos/5/asignar    (token de diego)
 
 PATCH /api/pedidos/5/estado    (token de elena intentando "camino")
 { "estado": "camino" }
-→ 409 { "error": "Transición no permitida para cafeteria: listo -> camino", "origen": "regla de negocio en la BD (SIGNAL)" }
+→ 409 { "error": "Transición no permitida para cafeteria: listo -> camino", "origen": "regla de negocio en la BD (RAISE)" }
 
 PATCH /api/pedidos/5/estado    (token de diego, el repartidor asignado)
 { "estado": "camino" }   y luego   { "estado": "entregado" }
@@ -199,13 +197,13 @@ GET /api/reportes/resumen
 
 ## Guion sugerido para la demo (15 min)
 
-Antes de la demo: reinstalar MySQL con `database\instalar.ps1` (y opcionalmente `npm run supabase:instalar` y `npm run supabase:probar` dentro de `backend`).
+Antes de la demo: reinstalar la BD con `npm run bd:instalar` dentro de `backend` (y opcionalmente `npm run bd:probar`).
 
 1. **(1 min)** `GET /api/salud` y la tabla de privilegios en **Reportes** como admin: la BD niega a cada rol lo que no le corresponde.
-2. **(3 min)** Estudiante (Alex): catálogo, carrito, pedido a domicilio. Luego un pedido de 10 Combo Bison: la BD responde con el SIGNAL y hace ROLLBACK.
+2. **(3 min)** Estudiante (Alex): catálogo, carrito, pedido a domicilio. Luego un pedido de 10 Combo Bison: la BD responde con el `RAISE` y hace ROLLBACK.
 3. **(3 min)** Cafetería (Elena): acepta y marca como listo. Intenta "camino" y la BD lo rechaza. Rechaza otro pedido y el inventario regresa.
 4. **(2 min)** Repartidor (Diego): acepta la entrega, la pone en camino y la entrega. El pago queda en `pagado`.
 5. **(1 min)** Estudiante: califica el pedido. Abre **Historial** (trigger) y la campana de notificaciones.
 6. **(2 min)** Admin: desactiva a un usuario y muestra que pierde la sesión. Reportes y CSV.
-7. **(1 min)** Conectividad: como admin en **Reportes**, la tarjeta *MySQL y Supabase* ejecuta la misma consulta con `?` y con `$1` y devuelve el mismo resultado. Opcional: correr `npm run supabase:probar` para mostrar los mismos SP y triggers funcionando en PL/pgSQL, o abrir en Supabase el esquema `cafeteria_tec2` (Database → Functions y Triggers).
-8. **(2 min)** En MySQL Workbench: `consultas_demo.sql` (vistas, `SHOW TRIGGERS`, `SHOW GRANTS`, transacción manual con ROLLBACK).
+7. **(1 min)** Conectividad: como admin en **Reportes**, la tarjeta *Conectividad: Supabase (driver pg)* muestra la cuenta de BD de cada perfil y la consulta preparada con `$1`. Opcional: correr `npm run bd:probar` para mostrar los SP y triggers funcionando, o abrir en Supabase el esquema `cafeteria_tec2` (Database → Functions y Triggers).
+8. **(2 min)** En el SQL Editor de Supabase: `consultas_demo.sql` (vistas, triggers, privilegios con `information_schema` y `has_table_privilege`, transacción manual con ROLLBACK).

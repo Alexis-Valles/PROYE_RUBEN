@@ -3,7 +3,7 @@
 Prototipo web de pedidos para la cafetería del campus ITCH II. El frontend no
 tiene dependencias ni paso de compilación, pero los datos de negocio (usuarios,
 productos, categorías, pedidos, reseñas, reportes) vienen de la API REST del
-backend y se guardan en MySQL (`cafeteria_tec2`).
+backend y se guardan en Supabase (PostgreSQL, esquema `cafeteria_tec2`).
 
 Para usarlo, arranca el backend (`cd backend && npm start`) y abre
 <http://localhost:3000>: el servidor también sirve esta carpeta como estática.

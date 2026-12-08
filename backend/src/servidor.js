@@ -1,5 +1,5 @@
 /**
- * Servidor HTTP de Bison Delivery (solo módulos de Node + mysql2).
+ * Servidor HTTP de Bison Delivery (módulos de Node + pg).
  *   /api/...  → API REST JSON
  *   /...      → archivos estáticos de ../frontend
  */
@@ -9,7 +9,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { cerrarConexiones, consultarUno } from './db.js';
-import { cerrarSupabase } from './supabase.js';
 import { Enrutador } from './enrutador.js';
 import { ErrorApi, traducirError } from './errores.js';
 import { leerToken } from './seguridad.js';
@@ -75,7 +74,7 @@ async function autenticar(solicitud, rutaPublica = false) {
     throw new ErrorApi(401, 'Sesión inválida o vencida. Inicia sesión de nuevo.');
   }
   const fila = await consultarUno('publico',
-    'SELECT id_usuario, nombre, correo, rol, activo FROM v_credenciales WHERE id_usuario = ?', [datos.id]);
+    'SELECT id_usuario, nombre, correo, rol, activo FROM v_credenciales WHERE id_usuario = $1', [datos.id]);
   if (!fila || !fila.activo) {
     if (rutaPublica) return null;
     throw new ErrorApi(401, 'Cuenta desactivada o inexistente');
@@ -151,14 +150,13 @@ const servidor = http.createServer(async (solicitud, respuesta) => {
 
 servidor.listen(config.puerto, () => {
   console.log(`Bison Delivery listo en http://localhost:${config.puerto}`);
-  console.log(`API: http://localhost:${config.puerto}/api · BD ${config.bd.nombre}@${config.bd.host}:${config.bd.puerto}`);
+  console.log(`API: http://localhost:${config.puerto}/api · Supabase ${config.supabase.nombre}.${config.supabase.esquema}@${config.supabase.host || '(sin SUPABASE_HOST)'}:${config.supabase.puerto}`);
 });
 
 for (const senal of ['SIGINT', 'SIGTERM']) {
   process.on(senal, async () => {
     servidor.close();
     await cerrarConexiones();
-    await cerrarSupabase();
     process.exit(0);
   });
 }

@@ -20,7 +20,7 @@ export function registrar(enrutador) {
       throw new ErrorApi(400, `Usa tu correo institucional @${config.dominioCorreo}`);
     }
     const fila = await consultarUno('publico',
-      'SELECT id_usuario, correo, contrasena_hash, activo, nombre, rol FROM v_credenciales WHERE correo = ?',
+      'SELECT id_usuario, correo, contrasena_hash, activo, nombre, rol FROM v_credenciales WHERE correo = $1',
       [correo]);
     if (!fila || !verificarContrasena(contrasena, fila.contrasena_hash)) {
       throw new ErrorApi(401, 'Correo o contraseña incorrectos');
@@ -46,15 +46,15 @@ export function registrar(enrutador) {
     const hash = generarHash(contrasena);
 
     const idUsuario = await transaccion('publico', 'READ COMMITTED', async conexion => {
-      const [resultado] = await conexion.execute(
-        'INSERT INTO usuario (nombres, apellidos, correo, contrasena_hash) VALUES (?, ?, ?, ?)',
+      const { id_usuario: id } = await conexion.consultarUno(
+        'INSERT INTO usuario (nombres, apellidos, correo, contrasena_hash) VALUES ($1, $2, $3, $4) RETURNING id_usuario',
         [nombres, apellidos, correo, hash]);
-      await conexion.execute(
-        'INSERT INTO estudiante (id_usuario, numero_control, carrera, semestre) VALUES (?, ?, ?, 1)',
-        [resultado.insertId, numeroControl, carrera]);
-      return resultado.insertId;
+      await conexion.ejecutar(
+        'INSERT INTO estudiante (id_usuario, numero_control, carrera, semestre) VALUES ($1, $2, $3, 1)',
+        [id, numeroControl, carrera]);
+      return id;
     }).catch(error => {
-      if (error.errno === 1062) throw new ErrorApi(409, 'El correo o número de control ya está registrado', 'restricción UNIQUE');
+      if (error.code === '23505') throw new ErrorApi(409, 'El correo o número de control ya está registrado', 'restricción UNIQUE');
       throw error;
     });
 
@@ -67,7 +67,7 @@ export function registrar(enrutador) {
   // Editar nombre propio: cada rol de BD tiene UPDATE solo sobre (nombres, apellidos, telefono)
   enrutador.patch('/api/auth/yo', { roles: [] }, async ({ usuario, cuerpo }) => {
     const { nombres, apellidos } = separarNombre(texto(cuerpo.nombre, 'nombre', { max: 140 }));
-    await consultar(usuario.rol, 'UPDATE usuario SET nombres = ?, apellidos = ? WHERE id_usuario = ?',
+    await consultar(usuario.rol, 'UPDATE usuario SET nombres = $1, apellidos = $2 WHERE id_usuario = $3',
       [nombres, apellidos, usuario.id]);
     return { usuario: { ...usuario, nombre: [nombres, apellidos].filter(Boolean).join(' ') } };
   });

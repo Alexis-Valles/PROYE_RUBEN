@@ -2,45 +2,38 @@
 --  Bison Delivery · SQL procedural de cafeteria_tec2 (PostgreSQL 17 / Supabase)
 --  Taller de Bases de Datos SCA-1025 · ITCH II
 --
---  Port a PL/pgSQL de la sección 2 de database/cafeteria_tec2.sql (MySQL,
---  fuente de verdad): 1 función, 4 procedimientos y 5 triggers.
---  fn_rol_usuario ya está en cafeteria_tec2.sql (PG) y no se repite aquí.
+--  Tema 5: 1 función, 4 procedimientos y 5 triggers en PL/pgSQL.
+--  fn_rol_usuario ya está en cafeteria_tec2.sql y no se repite aquí.
 --
 --  Orden de instalación: DESPUÉS de seed.sql. El seed inserta explícitamente
---  el historial, los movimientos de inventario y las notificaciones que en
---  MySQL generan los triggers; si éstos existieran durante el seed, todo
---  se duplicaría. Este archivo es re-ejecutable (CREATE OR REPLACE y
---  DROP TRIGGER IF EXISTS).
+--  el historial, los movimientos de inventario y las notificaciones que los
+--  triggers generan; si éstos existieran durante el seed, todo se duplicaría.
+--  Este archivo es re-ejecutable (CREATE OR REPLACE y DROP TRIGGER IF EXISTS).
 --
---  Diferencias de sintaxis y de modelo de transacciones MySQL -> PostgreSQL:
---    - DELIMITER / BEGIN..END    -> CREATE ... LANGUAGE plpgsql AS $$ ... $$
---    - SIGNAL SQLSTATE '45000'   -> RAISE EXCEPTION '%', msg USING ERRCODE = 'P0001'
---                                   (P0001 = raise_exception; mismo mensaje en español)
---    - Trigger                   -> función RETURNS trigger + CREATE TRIGGER
---    - EXIT HANDLER + ROLLBACK + RESIGNAL: en PostgreSQL un procedimiento no
---      puede ni necesita hacer ROLLBACK; la excepción se propaga al llamador
---      y aborta SU transacción (todo lo hecho por el SP, y por los triggers
---      que disparó, se deshace). Es el equivalente exacto del ROLLBACK +
---      RESIGNAL. Por eso no hay START TRANSACTION / COMMIT / ROLLBACK ni
---      SET TRANSACTION aquí: el cliente abre y cierra la transacción y fija
---      el aislamiento:
---          BEGIN ISOLATION LEVEL SERIALIZABLE;
---          CALL sp_crear_pedido(1, 'entrega', 1, NULL, '[{"id_producto":6,"cantidad":2}]', NULL, NULL);
---          COMMIT;
---      Con SERIALIZABLE, PostgreSQL puede abortar con SQLSTATE 40001 en vez
---      de esperar como MySQL: el cliente debe reintentar la transacción.
---    - OUT de procedimiento      -> se pasa NULL en esas posiciones del CALL
---    - LAST_INSERT_ID()          -> INSERT ... RETURNING ... INTO
---    - ROW_COUNT()               -> GET DIAGNOSTICS ... = ROW_COUNT
---    - @id_usuario_app (sesión)  -> set_config('bison.id_usuario_app', ..., true)
---                                   (local a la transacción) + current_setting
---    - ON DUPLICATE KEY UPDATE   -> ON CONFLICT (id_pedido) DO UPDATE
---    - UPDATE ... JOIN           -> UPDATE ... FROM
---    - FOR UPDATE con LEFT JOIN  -> FOR UPDATE OF <tabla> (PG no bloquea el lado nulo)
---    - JSON_*                    -> jsonb (el parámetro sigue siendo texto)
+--  SECURITY DEFINER: las 4 rutinas que escriben (y la función de total y los
+--  triggers) se ejecutan con los privilegios de su dueño, no del llamador.
+--  Así rol_estudiante no necesita INSERT en pedido: solo puede crear pedidos
+--  con CALL sp_crear_pedido (ver roles.sql). Todas fijan SET search_path para
+--  que SECURITY DEFINER sea seguro. fn_calcular_total también es DEFINER:
+--  lee pedido y opcion_detalle_pedido, tablas que el estudiante no puede leer.
+--
+--  Transacciones: un procedimiento PL/pgSQL no hace ROLLBACK propio; si
+--  falla, la excepción aborta la transacción del llamador y deshace todo
+--  (lo hecho por el SP y por los triggers que disparó). El cliente abre y
+--  cierra la transacción y fija el aislamiento:
+--      BEGIN ISOLATION LEVEL SERIALIZABLE;
+--      CALL sp_crear_pedido(1, 'entrega', 1, NULL, '[{"id_producto":6,"cantidad":2}]', NULL, NULL);
+--      COMMIT;
+--  Con SERIALIZABLE, PostgreSQL puede abortar con SQLSTATE 40001: el
+--  cliente debe reintentar la transacción.
+--
+--  Notas de sintaxis:
+--    - Reglas de negocio: RAISE EXCEPTION '%', msg USING ERRCODE = 'P0001'
+--    - Parámetros OUT: se pasa NULL en esas posiciones del CALL y se
+--      obtiene una fila con p_id_pedido y p_total.
+--    - Actor de la auditoría: set_config('bison.id_usuario_app', ..., true)
+--      (local a la transacción) + current_setting en el trigger.
 --    - Fechas: LOCALTIMESTAMP, la misma convención que los DEFAULT de las tablas.
---    - Cada rutina fija SET search_path = cafeteria_tec2 para funcionar con
---      cualquier sesión del cliente.
 -- =====================================================================
 
 SET client_min_messages = warning;
@@ -52,6 +45,7 @@ SET search_path TO cafeteria_tec2;
 CREATE OR REPLACE FUNCTION fn_calcular_total(p_id_pedido integer)
 RETURNS numeric(10,2)
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 -- (VOLATILE a propósito: así ve siempre las filas que el SP acaba de insertar)
@@ -98,6 +92,7 @@ CREATE OR REPLACE PROCEDURE sp_crear_pedido(
   OUT p_total         numeric(10,2)
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 DECLARE
@@ -229,6 +224,7 @@ CREATE OR REPLACE PROCEDURE sp_cambiar_estado(
   IN p_id_usuario   integer
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 DECLARE
@@ -315,6 +311,7 @@ CREATE OR REPLACE PROCEDURE sp_asignar_repartidor(
   IN p_id_repartidor integer
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 DECLARE
@@ -364,6 +361,7 @@ CREATE OR REPLACE PROCEDURE sp_registrar_resena(
   IN p_comentario    varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 BEGIN
@@ -388,6 +386,7 @@ $$;
 CREATE OR REPLACE FUNCTION fn_trg_pedido_historial_inicial()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 BEGIN
@@ -416,6 +415,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_trg_pedido_historial_inicial();
 CREATE OR REPLACE FUNCTION fn_trg_pedido_valida_transicion()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 DECLARE
@@ -447,6 +447,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_trg_pedido_valida_transicion();
 CREATE OR REPLACE FUNCTION fn_trg_pedido_audita_estado()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 DECLARE
@@ -499,6 +500,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_trg_pedido_audita_estado();
 CREATE OR REPLACE FUNCTION fn_trg_detalle_descuenta_inventario()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 DECLARE
@@ -532,6 +534,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_trg_detalle_descuenta_inventario();
 CREATE OR REPLACE FUNCTION fn_trg_resena_valida_entregado()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = cafeteria_tec2
 AS $$
 BEGIN
@@ -550,8 +553,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_trg_resena_valida_entregado();
 
 -- ---------------------------------------------------------------------
 -- Privilegios: en PostgreSQL las rutinas son ejecutables por PUBLIC por
--- defecto. Los 4 procedimientos (los que escriben) solo los ejecuta el
--- dueño del esquema; así bison_lectura sigue siendo de solo lectura.
--- fn_calcular_total puede quedar ejecutable (solo lee).
+-- defecto. Los procedimientos (los que escriben) se quitan de PUBLIC aquí;
+-- roles.sql concede EXECUTE a cada rol de BD que corresponda.
 -- ---------------------------------------------------------------------
 REVOKE EXECUTE ON ALL PROCEDURES IN SCHEMA cafeteria_tec2 FROM PUBLIC;
