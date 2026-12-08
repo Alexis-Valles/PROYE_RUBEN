@@ -6,17 +6,45 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#6D28D9" />
     <title>Bison Delivery</title>
-    <link rel="stylesheet" href="estilos/estilos-generales.css" />
     <link rel="icon" href="favicon.png" />
-    <script defer src="funciones/datos-iniciales.js"></script>
-    <script defer src="funciones/almacenamiento-local.js"></script>
-    <script defer src="funciones/carrito.js"></script>
-    <script defer src="funciones/pedidos.js"></script>
+
+    <!-- Estilos: base → componentes → distribución → vistas → adaptable (el orden importa) -->
+    <link rel="stylesheet" href="estilos/base.css" />
+    <link rel="stylesheet" href="estilos/componentes.css" />
+    <link rel="stylesheet" href="estilos/distribucion.css" />
+    <link rel="stylesheet" href="estilos/vistas.css" />
+    <link rel="stylesheet" href="estilos/adaptable.css" />
+
+    <!-- Scripts clásicos (compatibles con file://). El orden de carga importa. -->
+    <!-- 1. Datos -->
+    <script defer src="funciones/datos/configuracion.js"></script>
+    <script defer src="funciones/datos/datos-iniciales.js"></script>
+    <script defer src="funciones/datos/almacenamiento-local.js"></script>
+    <!-- 2. Lógica sin DOM -->
+    <script defer src="funciones/logica/carrito.js"></script>
+    <script defer src="funciones/logica/pedidos.js"></script>
+    <script defer src="funciones/logica/estado-aplicacion.js"></script>
+    <!-- 3. Interfaz -->
+    <script defer src="funciones/interfaz/utilidades.js"></script>
+    <script defer src="funciones/interfaz/navegacion.js"></script>
+    <script defer src="funciones/interfaz/catalogo.js"></script>
+    <script defer src="funciones/interfaz/carrito.js"></script>
+    <script defer src="funciones/interfaz/pedidos.js"></script>
+    <script defer src="funciones/interfaz/calificaciones.js"></script>
+    <script defer src="funciones/interfaz/mensajes.js"></script>
+    <script defer src="funciones/interfaz/administracion.js"></script>
+    <script defer src="funciones/interfaz/reportes.js"></script>
+    <script defer src="funciones/interfaz/perfil-y-acceso.js"></script>
+    <!-- 4. Arranque -->
     <script defer src="funciones/aplicacion.js"></script>
     <!-- figma:head-end -->
   </head>
   <body>
     <!-- figma:body-start -->
+
+    <!-- ============================================================
+         Iconos SVG reutilizables (<use href="#simbolo-…">)
+         ============================================================ -->
     <svg class="simbolos" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <symbol id="simbolo-bisonte" viewBox="0 0 48 48"><path fill="currentColor" stroke="none" d="M10 13 4 8v12l8 7 3 13 9 5 9-5 3-13 8-7V8l-6 5-4-6H14Zm7 13 5 3-5 2Zm14 0v5l-5-2Z"/></symbol>
       <symbol id="simbolo-inicio" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/></symbol>
@@ -32,115 +60,563 @@
       <symbol id="simbolo-reparto" viewBox="0 0 24 24"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="m5 17 5-10 5 10H5m7-14h4m-1 14 3-11h3"/></symbol>
       <symbol id="simbolo-flecha" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
     </svg>
+
     <a class="salto-contenido" href="#contenido-principal">Ir al contenido</a>
+
+    <!-- ============================================================
+         Barra lateral (escritorio)
+         ============================================================ -->
     <aside class="barra-lateral">
-      <a class="marca" href="#catalogo" aria-label="Bison Delivery, menú"><svg class="marca__simbolo" aria-hidden="true"><use href="#simbolo-bisonte"/></svg><span>BISON<small>DELIVERY</small></span></a>
+      <a class="marca" href="#catalogo" aria-label="Bison Delivery, menú">
+        <svg class="marca__simbolo" aria-hidden="true"><use href="#simbolo-bisonte"/></svg>
+        <span>BISON<small>DELIVERY</small></span>
+      </a>
       <div class="etiqueta-campus"><span class="punto-estado"></span> ENTREGAS EN CAMPUS</div>
       <p class="etiqueta-seccion">NAVEGACIÓN</p>
       <nav class="navegacion" aria-label="Navegación principal" id="navegacion-principal"></nav>
       <div class="barra-lateral__pie">
-        <button class="boton boton--discreto" data-accion="ayuda"><svg class="icono" aria-hidden="true"><use href="#simbolo-mensaje"/></svg>Ayuda y soporte</button>
-        <label class="selector-perfil">Perfil de demostración<select class="campo" data-selector-perfil aria-label="Perfil de demostración"><option>Estudiante</option><option>Cafetería</option><option>Repartidor</option><option>Administrador</option></select></label>
+        <button class="boton boton--discreto" data-accion="ayuda">
+          <svg class="icono" aria-hidden="true"><use href="#simbolo-mensaje"/></svg>Ayuda y soporte
+        </button>
+        <label class="selector-perfil">Perfil de demostración<select class="campo" data-selector-perfil aria-label="Perfil de demostración">
+            <option>Estudiante</option>
+            <option>Cafetería</option>
+            <option>Repartidor</option>
+            <option>Administrador</option>
+          </select></label>
       </div>
     </aside>
+
     <div class="aplicacion">
+      <!-- ============================================================
+           Cabecera
+           ============================================================ -->
       <header class="cabecera">
-        <div class="cabecera__campus"><svg class="icono acento" aria-hidden="true"><use href="#simbolo-ubicacion"/></svg><strong>ITCH II</strong><span class="solo-escritorio texto-secundario">· Chihuahua, México</span></div>
+        <div class="cabecera__campus">
+          <svg class="icono acento" aria-hidden="true"><use href="#simbolo-ubicacion"/></svg>
+          <strong>ITCH II</strong>
+          <span class="solo-escritorio texto-secundario">· Chihuahua, México</span>
+        </div>
         <div class="cabecera__acciones">
           <span class="insignia insignia--correcta solo-tableta"><span class="punto-estado"></span>Cafetería abierta</span>
-          <button class="boton boton--icono" data-accion="notificaciones" aria-label="Notificaciones"><svg class="icono" aria-hidden="true"><use href="#simbolo-campana"/></svg></button>
-          <button class="acceso-perfil" data-vista="perfil"><span class="avatar" id="iniciales-perfil">AM</span><span class="solo-tableta"><strong id="nombre-cabecera">Alex Martínez</strong><small id="perfil-cabecera">Estudiante</small></span></button>
+          <button class="boton boton--icono" data-accion="notificaciones" aria-label="Notificaciones">
+            <svg class="icono" aria-hidden="true"><use href="#simbolo-campana"/></svg>
+          </button>
+          <button class="acceso-perfil" data-vista="perfil">
+            <span class="avatar" id="iniciales-perfil">AM</span>
+            <span class="solo-tableta"><strong id="nombre-cabecera">Alex Martínez</strong><small id="perfil-cabecera">Estudiante</small></span>
+          </button>
         </div>
       </header>
+
       <div class="distribucion con-carrito" id="distribucion-principal">
         <main class="contenido" id="contenido-principal" tabindex="-1">
           <div class="controles-moviles">
-            <select class="campo" data-selector-perfil aria-label="Perfil de demostración móvil"><option>Estudiante</option><option>Cafetería</option><option>Repartidor</option><option>Administrador</option></select>
+            <select class="campo" data-selector-perfil aria-label="Perfil de demostración móvil">
+              <option>Estudiante</option>
+              <option>Cafetería</option>
+              <option>Repartidor</option>
+              <option>Administrador</option>
+            </select>
             <button class="boton boton--principal" data-accion="abrir-carrito">Carrito <span data-cantidad-carrito>0</span></button>
           </div>
+
+          <!-- ========== Vista: catálogo / favoritos ========== -->
           <section id="vista-catalogo" data-pantalla>
-            <div class="encabezado-seccion"><h1 id="titulo-catalogo">Menú de hoy</h1><label class="buscador"><svg class="icono" aria-hidden="true"><use href="#simbolo-buscar"/></svg><input id="busqueda-productos" type="search" placeholder="Buscar productos" aria-label="Buscar productos" /></label></div>
-            <div class="informacion-servicio"><span><svg class="icono" aria-hidden="true"><use href="#simbolo-reloj"/></svg>Preparación al momento</span><span><svg class="icono" aria-hidden="true"><use href="#simbolo-ubicacion"/></svg>Entregas dentro del campus</span><span><svg class="icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg>Pago en efectivo</span></div>
+            <div class="encabezado-seccion">
+              <h1 id="titulo-catalogo">Menú de hoy</h1>
+              <label class="buscador">
+                <svg class="icono" aria-hidden="true"><use href="#simbolo-buscar"/></svg>
+                <input id="busqueda-productos" type="search" placeholder="Buscar productos" aria-label="Buscar productos" />
+              </label>
+            </div>
+            <div class="informacion-servicio">
+              <span><svg class="icono" aria-hidden="true"><use href="#simbolo-reloj"/></svg>Preparación al momento</span>
+              <span><svg class="icono" aria-hidden="true"><use href="#simbolo-ubicacion"/></svg>Entregas dentro del campus</span>
+              <span><svg class="icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg>Pago en efectivo</span>
+            </div>
             <div class="lista-categorias" id="lista-categorias" role="tablist" aria-label="Categorías de productos"></div>
-            <div class="encabezado-lista"><h2 id="titulo-productos">Productos</h2><span class="texto-pequeno texto-secundario" id="cantidad-resultados"></span></div>
+            <div class="encabezado-lista">
+              <h2 id="titulo-productos">Productos</h2>
+              <span class="texto-pequeno texto-secundario" id="cantidad-resultados"></span>
+            </div>
             <div class="catalogo-productos" id="catalogo-productos"></div>
-            <div class="estado-vacio" id="catalogo-vacio" hidden><svg class="estado-vacio__icono" aria-hidden="true"><use href="#simbolo-buscar"/></svg><h2>Sin resultados</h2><p>No hay productos que coincidan con la selección.</p></div>
+            <div class="estado-vacio" id="catalogo-vacio" hidden>
+              <svg class="estado-vacio__icono" aria-hidden="true"><use href="#simbolo-buscar"/></svg>
+              <h2>Sin resultados</h2>
+              <p>No hay productos que coincidan con la selección.</p>
+            </div>
           </section>
+
+          <!-- ========== Vista: panel de operaciones ========== -->
           <section id="vista-panel" data-pantalla hidden>
-            <div class="encabezado-seccion"><h1>Panel de operaciones</h1><span class="insignia">Datos locales</span></div>
-            <div class="indicadores"><article class="tarjeta indicador"><h2>Pedidos</h2><strong data-indicador="pedidos">0</strong></article><article class="tarjeta indicador"><h2>En curso</h2><strong data-indicador="activos">0</strong></article><article class="tarjeta indicador"><h2>Ventas completadas</h2><strong data-indicador="ventas">$0.00</strong></article></div>
-            <div class="tarjeta accesos-operativos"><h2>Operaciones</h2><div class="fila-acciones"><button class="boton boton--principal" data-vista="pedidos">Gestionar pedidos</button><button class="boton boton--secundario" data-vista="productos">Gestionar productos</button><button class="boton boton--secundario" data-vista="calificaciones">Consultar calificaciones</button></div></div>
+            <div class="encabezado-seccion">
+              <h1>Panel de operaciones</h1>
+              <span class="insignia">Datos locales</span>
+            </div>
+            <div class="indicadores">
+              <article class="tarjeta indicador"><h2>Pedidos</h2><strong data-indicador="pedidos">0</strong></article>
+              <article class="tarjeta indicador"><h2>En curso</h2><strong data-indicador="activos">0</strong></article>
+              <article class="tarjeta indicador"><h2>Ventas completadas</h2><strong data-indicador="ventas">$0.00</strong></article>
+            </div>
+            <div class="tarjeta accesos-operativos">
+              <h2>Operaciones</h2>
+              <div class="fila-acciones">
+                <button class="boton boton--principal" data-vista="pedidos">Gestionar pedidos</button>
+                <button class="boton boton--secundario" data-vista="productos">Gestionar productos</button>
+                <button class="boton boton--secundario" data-vista="calificaciones">Consultar calificaciones</button>
+              </div>
+            </div>
           </section>
+
+          <!-- ========== Vista: pedidos / entregas / historial ========== -->
           <section id="vista-pedidos" data-pantalla hidden>
-            <div class="encabezado-seccion"><h1 id="titulo-pedidos">Mis pedidos</h1><button class="boton boton--secundario" id="disponibilidad-repartidor" aria-pressed="true" hidden>Disponible</button></div>
-            <label class="filtro-pedidos">Estado<select class="campo" id="filtro-pedidos"><option value="todos">Todos</option><option value="pendiente">Por confirmar</option><option value="preparacion">En preparación</option><option value="listo">Listo</option><option value="camino">En camino</option><option value="entregado">Entregado</option><option value="rechazado">Rechazado</option></select></label>
+            <div class="encabezado-seccion">
+              <h1 id="titulo-pedidos">Mis pedidos</h1>
+              <button class="boton boton--secundario" id="disponibilidad-repartidor" aria-pressed="true" hidden>Disponible</button>
+            </div>
+            <label class="filtro-pedidos">Estado<select class="campo" id="filtro-pedidos">
+                <option value="todos">Todos</option>
+                <option value="pendiente">Por confirmar</option>
+                <option value="preparacion">En preparación</option>
+                <option value="listo">Listo</option>
+                <option value="camino">En camino</option>
+                <option value="entregado">Entregado</option>
+                <option value="rechazado">Rechazado</option>
+              </select></label>
             <div class="lista-pedidos" id="lista-pedidos"></div>
-            <div class="estado-vacio" id="pedidos-vacios" hidden><svg class="estado-vacio__icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg><h2>Sin pedidos</h2><p>No hay pedidos para la selección actual.</p></div>
+            <div class="estado-vacio" id="pedidos-vacios" hidden>
+              <svg class="estado-vacio__icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg>
+              <h2>Sin pedidos</h2>
+              <p>No hay pedidos para la selección actual.</p>
+            </div>
           </section>
+
+          <!-- ========== Vista: gestión de productos y categorías ========== -->
           <section id="vista-productos" data-pantalla hidden>
-            <div class="encabezado-seccion"><h1>Productos</h1><button class="boton boton--principal" data-accion="crear-producto">Crear producto</button></div>
-            <div class="tabla-contenedor"><table><caption class="solo-lectores">Catálogo de la cafetería</caption><thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Disponibilidad</th><th>Acciones</th></tr></thead><tbody id="tabla-productos"></tbody></table></div>
-            <div class="tarjeta gestion-categorias"><h2>Categorías</h2><form id="formulario-categoria" class="fila-formulario"><label>Nombre de categoría<input class="campo" id="nombre-categoria" required maxlength="40" /></label><button class="boton boton--secundario">Agregar categoría</button></form><div id="categorias-administracion" class="fila-acciones"></div></div>
+            <div class="encabezado-seccion">
+              <h1>Productos</h1>
+              <button class="boton boton--principal" data-accion="crear-producto">Crear producto</button>
+            </div>
+            <div class="tabla-contenedor">
+              <table>
+                <caption class="solo-lectores">Catálogo de la cafetería</caption>
+                <thead>
+                  <tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Disponibilidad</th><th>Acciones</th></tr>
+                </thead>
+                <tbody id="tabla-productos"></tbody>
+              </table>
+            </div>
+            <div class="tarjeta gestion-categorias">
+              <h2>Categorías</h2>
+              <form id="formulario-categoria" class="fila-formulario">
+                <label>Nombre de categoría<input class="campo" id="nombre-categoria" required maxlength="40" /></label>
+                <button class="boton boton--secundario">Agregar categoría</button>
+              </form>
+              <div id="categorias-administracion" class="fila-acciones"></div>
+            </div>
           </section>
+
+          <!-- ========== Vista: usuarios ========== -->
           <section id="vista-usuarios" data-pantalla hidden>
-            <div class="encabezado-seccion"><h1>Usuarios</h1><button class="boton boton--principal" data-accion="crear-usuario">Crear usuario de prueba</button></div>
-            <label class="filtro-pedidos">Perfil<select class="campo" id="filtro-usuarios"><option value="todos">Todos</option><option>Estudiante</option><option>Repartidor</option><option>Cafetería</option><option>Administrador</option></select></label>
-            <div class="tabla-contenedor"><table><caption class="solo-lectores">Cuentas simuladas</caption><thead><tr><th>Nombre</th><th>Correo</th><th>Perfil</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="tabla-usuarios"></tbody></table></div>
+            <div class="encabezado-seccion">
+              <h1>Usuarios</h1>
+              <button class="boton boton--principal" data-accion="crear-usuario">Crear usuario de prueba</button>
+            </div>
+            <label class="filtro-pedidos">Perfil<select class="campo" id="filtro-usuarios">
+                <option value="todos">Todos</option>
+                <option>Estudiante</option>
+                <option>Repartidor</option>
+                <option>Cafetería</option>
+                <option>Administrador</option>
+              </select></label>
+            <div class="tabla-contenedor">
+              <table>
+                <caption class="solo-lectores">Cuentas simuladas</caption>
+                <thead>
+                  <tr><th>Nombre</th><th>Correo</th><th>Perfil</th><th>Estado</th><th>Acciones</th></tr>
+                </thead>
+                <tbody id="tabla-usuarios"></tbody>
+              </table>
+            </div>
           </section>
+
+          <!-- ========== Vista: reportes ========== -->
           <section id="vista-reportes" data-pantalla hidden>
-            <div class="encabezado-seccion"><h1>Reportes</h1><button class="boton boton--principal" id="descargar-reporte">Descargar CSV</button></div>
-            <div class="indicadores"><article class="tarjeta indicador"><h2>Pedidos</h2><strong data-indicador="pedidos">0</strong></article><article class="tarjeta indicador"><h2>Entregados</h2><strong data-indicador="entregados">0</strong></article><article class="tarjeta indicador"><h2>Ventas completadas</h2><strong data-indicador="ventas">$0.00</strong></article></div>
-            <div class="tarjeta"><h2>Actividad de pedidos</h2><div id="reporte-estados" class="reporte-estados"></div><p class="nota">Información guardada únicamente en este navegador y dispositivo.</p></div>
+            <div class="encabezado-seccion">
+              <h1>Reportes</h1>
+              <button class="boton boton--principal" id="descargar-reporte">Descargar CSV</button>
+            </div>
+            <div class="indicadores">
+              <article class="tarjeta indicador"><h2>Pedidos</h2><strong data-indicador="pedidos">0</strong></article>
+              <article class="tarjeta indicador"><h2>Entregados</h2><strong data-indicador="entregados">0</strong></article>
+              <article class="tarjeta indicador"><h2>Ventas completadas</h2><strong data-indicador="ventas">$0.00</strong></article>
+            </div>
+            <div class="tarjeta">
+              <h2>Actividad de pedidos</h2>
+              <div id="reporte-estados" class="reporte-estados"></div>
+              <p class="nota">Información guardada únicamente en este navegador y dispositivo.</p>
+            </div>
           </section>
+
+          <!-- ========== Vista: mensajes ========== -->
           <section id="vista-mensajes" data-pantalla hidden>
             <div class="encabezado-seccion"><h1>Mensajes</h1></div>
-            <div class="tarjeta conversacion"><div class="conversacion__cabecera"><h2>Cafetería del campus</h2><p class="texto-secundario texto-pequeno">Chat simulado · sin envío real</p></div><div id="lista-mensajes" class="conversacion__mensajes" aria-live="polite"></div><form id="formulario-mensaje" class="conversacion__formulario"><input class="campo" id="texto-mensaje" aria-label="Mensaje" placeholder="Mensaje" required maxlength="500" /><button class="boton boton--principal" aria-label="Enviar mensaje"><svg class="icono" aria-hidden="true"><use href="#simbolo-flecha"/></svg></button></form></div>
+            <div class="tarjeta conversacion">
+              <div class="conversacion__cabecera">
+                <h2>Cafetería del campus</h2>
+                <p class="texto-secundario texto-pequeno">Chat simulado · sin envío real</p>
+              </div>
+              <div id="lista-mensajes" class="conversacion__mensajes" aria-live="polite"></div>
+              <form id="formulario-mensaje" class="conversacion__formulario">
+                <input class="campo" id="texto-mensaje" aria-label="Mensaje" placeholder="Mensaje" required maxlength="500" />
+                <button class="boton boton--principal" aria-label="Enviar mensaje">
+                  <svg class="icono" aria-hidden="true"><use href="#simbolo-flecha"/></svg>
+                </button>
+              </form>
+            </div>
           </section>
+
+          <!-- ========== Vista: perfil ========== -->
           <section id="vista-perfil" data-pantalla hidden>
             <div class="encabezado-seccion"><h1>Mi perfil</h1></div>
-            <div class="tarjeta formulario-tarjeta"><h2>Datos del perfil</h2><p class="nota" id="estado-sesion">Perfil de demostración · sin sesión real.</p><form id="formulario-perfil"><label>Nombre<input class="campo" id="nombre-estudiante" required maxlength="60" /></label><button class="boton boton--principal">Guardar cambios</button></form><div class="fila-acciones"><button class="boton boton--discreto" data-accion="acceso">Acceso institucional</button><button class="boton boton--discreto" id="cerrar-sesion">Cerrar sesión simulada</button></div></div>
+            <div class="tarjeta formulario-tarjeta">
+              <h2>Datos del perfil</h2>
+              <p class="nota" id="estado-sesion">Perfil de demostración · sin sesión real.</p>
+              <form id="formulario-perfil">
+                <label>Nombre<input class="campo" id="nombre-estudiante" required maxlength="60" /></label>
+                <button class="boton boton--principal">Guardar cambios</button>
+              </form>
+              <div class="fila-acciones">
+                <button class="boton boton--discreto" data-accion="acceso">Acceso institucional</button>
+                <button class="boton boton--discreto" id="cerrar-sesion">Cerrar sesión simulada</button>
+              </div>
+            </div>
           </section>
-          <section id="vista-calificaciones" data-pantalla hidden><div class="encabezado-seccion"><h1>Calificaciones</h1></div><div id="lista-calificaciones" class="lista-pedidos"></div></section>
+
+          <!-- ========== Vista: calificaciones ========== -->
+          <section id="vista-calificaciones" data-pantalla hidden>
+            <div class="encabezado-seccion"><h1>Calificaciones</h1></div>
+            <div id="lista-calificaciones" class="lista-pedidos"></div>
+          </section>
+
           <footer class="pie-aplicacion">Prototipo independiente para la comunidad del ITCH II. No es una aplicación institucional oficial. Precios, puntos y tarifa de envío ilustrativos. Datos guardados solo en este navegador.</footer>
         </main>
+
+        <!-- ============================================================
+             Panel del carrito (columna lateral; en móvil se mueve a #dialogo-carrito)
+             ============================================================ -->
         <div id="ubicacion-carrito">
           <aside class="panel-carrito" id="panel-carrito" aria-label="Tu pedido">
             <div class="panel-carrito__contenido">
-              <div class="encabezado-lista"><h2>Tu pedido</h2><span class="contador" data-cantidad-carrito>0</span></div>
-              <div class="selector-modalidad" role="group" aria-label="Modalidad de entrega"><button class="boton seleccionado" data-modalidad="entrega" aria-pressed="true"><svg class="icono" aria-hidden="true"><use href="#simbolo-reparto"/></svg>Delivery</button><button class="boton" data-modalidad="recogida" aria-pressed="false"><svg class="icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg>Pick-up</button></div>
-              <div class="punto-entrega"><label for="punto-entrega" id="etiqueta-punto-entrega"><svg class="icono acento" aria-hidden="true"><use href="#simbolo-ubicacion"/></svg>Punto de entrega</label><select id="punto-entrega" class="campo"><option>Edificio A · Entrada principal</option><option>Biblioteca · Acceso principal</option><option>Explanada · Punto de encuentro</option></select><p id="indicacion-recogida" class="nota" hidden>Recogida en cafetería. Estado disponible en Mis pedidos.</p></div>
+              <div class="encabezado-lista">
+                <h2>Tu pedido</h2>
+                <span class="contador" data-cantidad-carrito>0</span>
+              </div>
+              <div class="selector-modalidad" role="group" aria-label="Modalidad de entrega">
+                <button class="boton seleccionado" data-modalidad="entrega" aria-pressed="true">
+                  <svg class="icono" aria-hidden="true"><use href="#simbolo-reparto"/></svg>Delivery
+                </button>
+                <button class="boton" data-modalidad="recogida" aria-pressed="false">
+                  <svg class="icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg>Pick-up
+                </button>
+              </div>
+              <div class="punto-entrega">
+                <label for="punto-entrega" id="etiqueta-punto-entrega"><svg class="icono acento" aria-hidden="true"><use href="#simbolo-ubicacion"/></svg>Punto de entrega</label>
+                <select id="punto-entrega" class="campo">
+                  <option>Edificio A · Entrada principal</option>
+                  <option>Biblioteca · Acceso principal</option>
+                  <option>Explanada · Punto de encuentro</option>
+                </select>
+                <p id="indicacion-recogida" class="nota" hidden>Recogida en cafetería. Estado disponible en Mis pedidos.</p>
+              </div>
               <div id="productos-carrito" class="productos-carrito"></div>
-              <div id="carrito-vacio" class="carrito-vacio"><svg class="carrito-vacio__icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg><h3>Carrito vacío</h3><p>Agrega productos desde el menú.</p></div>
-              <dl class="totales"><div><dt>Subtotal</dt><dd id="subtotal-carrito">$0.00</dd></div><div><dt>Envío <small>(demo)</small></dt><dd id="envio-carrito">$0.00</dd></div><div class="totales__total"><dt>Total</dt><dd><span id="total-carrito">$0.00</span> <small>MXN</small></dd></div></dl>
-              <button id="continuar-pedido" class="boton boton--principal boton--ancho" disabled>Continuar<svg class="icono" aria-hidden="true"><use href="#simbolo-flecha"/></svg></button><p class="nota centrado">Pago en efectivo al recibir o recoger</p>
+              <div id="carrito-vacio" class="carrito-vacio">
+                <svg class="carrito-vacio__icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg>
+                <h3>Carrito vacío</h3>
+                <p>Agrega productos desde el menú.</p>
+              </div>
+              <dl class="totales">
+                <div><dt>Subtotal</dt><dd id="subtotal-carrito">$0.00</dd></div>
+                <div><dt>Envío <small>(demo)</small></dt><dd id="envio-carrito">$0.00</dd></div>
+                <div class="totales__total"><dt>Total</dt><dd><span id="total-carrito">$0.00</span> <small>MXN</small></dd></div>
+              </dl>
+              <button id="continuar-pedido" class="boton boton--principal boton--ancho" disabled>
+                Continuar<svg class="icono" aria-hidden="true"><use href="#simbolo-flecha"/></svg>
+              </button>
+              <p class="nota centrado">Pago en efectivo al recibir o recoger</p>
             </div>
           </aside>
         </div>
       </div>
     </div>
+
+    <!-- ============================================================
+         Elementos flotantes (móvil)
+         ============================================================ -->
     <nav class="navegacion-inferior" id="navegacion-inferior" aria-label="Navegación móvil"></nav>
-    <button class="boton boton--principal carrito-flotante" data-accion="abrir-carrito" id="carrito-flotante"><svg class="icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg><span data-cantidad-carrito>0</span> · <span id="total-flotante">$0.00</span></button>
+    <button class="boton boton--principal carrito-flotante" data-accion="abrir-carrito" id="carrito-flotante">
+      <svg class="icono" aria-hidden="true"><use href="#simbolo-pedido"/></svg><span data-cantidad-carrito>0</span> · <span id="total-flotante">$0.00</span>
+    </button>
     <div class="notificacion" id="notificacion" role="status" hidden></div>
-    <dialog id="dialogo-carrito" aria-labelledby="titulo-dialogo-carrito"><div class="dialogo__cabecera"><h2 id="titulo-dialogo-carrito">Carrito</h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar carrito">×</button></div><div id="contenido-dialogo-carrito"></div></dialog>
-    <dialog id="dialogo-producto" aria-labelledby="nombre-detalle-producto"><div class="dialogo__cabecera"><h2>Detalle del producto</h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar detalle">×</button></div><div class="imagen-contenedor detalle-imagen"><img id="imagen-detalle-producto" alt="" /><svg class="imagen-alternativa" aria-hidden="true"><use href="#simbolo-bisonte"/></svg></div><h3 id="nombre-detalle-producto"></h3><p id="descripcion-detalle-producto"></p><p class="nota" id="tiempo-detalle-producto"></p><p class="nota">Ingredientes y alérgenos: consultar con la cafetería.</p><button class="boton boton--principal boton--ancho" id="agregar-desde-detalle">Agregar</button></dialog>
-    <dialog id="dialogo-confirmacion" aria-labelledby="titulo-confirmacion"><div class="dialogo__cabecera"><h2 id="titulo-confirmacion">Confirmación del pedido</h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar confirmación">×</button></div><div class="resumen-entrega" id="resumen-entrega"></div><ul class="resumen-productos" id="resumen-productos"></ul><div class="encabezado-lista"><h3>Total</h3><strong id="total-confirmacion"></strong></div><p class="nota">Pago exclusivamente en efectivo al recibir o recoger. Tarifa ilustrativa de entrega: $10. Este pedido de prueba no se enviará a la cafetería.</p><button class="boton boton--principal boton--ancho" id="confirmar-pedido">Confirmar pedido de prueba</button></dialog>
-    <dialog id="dialogo-acceso" aria-labelledby="titulo-acceso"><div class="dialogo__cabecera"><h2 id="titulo-acceso">Acceso institucional</h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar acceso">×</button></div><p class="nota">Simulación local, sin autenticación real. Dominio institucional pendiente de confirmación: itchihuahua2.edu.mx. No se guardan contraseñas.</p><form id="formulario-acceso"><label>Operación<select class="campo" id="operacion-acceso"><option value="inicio">Iniciar sesión</option><option value="registro">Registro de estudiante</option><option value="recuperacion">Recuperar contraseña</option><option value="verificacion">Verificar correo</option></select></label><label id="etiqueta-nombre-registro" hidden>Nombre<input class="campo" id="nombre-registro" maxlength="60" /></label><label>Correo institucional<input class="campo" id="correo-institucional" type="email" required placeholder="matricula@itchihuahua2.edu.mx" /></label><label id="etiqueta-contrasena">Contraseña de prueba<input class="campo" id="contrasena-acceso" type="password" minlength="8" autocomplete="off" /></label><label id="etiqueta-codigo" hidden>Código de prueba: 123456<input class="campo" id="codigo-verificacion" inputmode="numeric" maxlength="6" /></label><p class="error-formulario" id="error-acceso" role="alert"></p><button class="boton boton--principal boton--ancho">Continuar en modo demo</button></form></dialog>
-    <dialog id="dialogo-editar-producto" aria-labelledby="titulo-editar-producto"><div class="dialogo__cabecera"><h2 id="titulo-editar-producto">Producto</h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar formulario">×</button></div><form id="formulario-producto"><label>Nombre<input class="campo" id="nombre-producto" required maxlength="70" /></label><label>Descripción<textarea class="campo" id="descripcion-producto" required maxlength="250"></textarea></label><div class="formulario-columnas"><label>Precio (MXN)<input class="campo" id="precio-producto" type="number" min="1" max="10000" step=".01" required /></label><label>Categoría<select class="campo" id="categoria-producto" required></select></label></div><label>Preparación estimada<input class="campo" id="preparacion-producto" required maxlength="30" placeholder="10–15 min" /></label><label class="casilla"><input type="checkbox" id="disponibilidad-producto" checked />Disponible</label><button class="boton boton--principal boton--ancho">Guardar producto</button></form></dialog>
-    <dialog id="dialogo-calificacion" aria-labelledby="titulo-calificacion"><div class="dialogo__cabecera"><h2 id="titulo-calificacion">Calificar experiencia</h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar calificación">×</button></div><form id="formulario-calificacion"><label>Calificación del servicio<select class="campo" id="estrellas-calificacion" required><option value="">Seleccionar</option><option value="5">5 estrellas</option><option value="4">4 estrellas</option><option value="3">3 estrellas</option><option value="2">2 estrellas</option><option value="1">1 estrella</option></select></label><label>Reseña (opcional)<textarea class="campo" id="resena-calificacion" maxlength="300"></textarea></label><button class="boton boton--principal boton--ancho">Guardar calificación</button></form></dialog>
-    <dialog id="dialogo-usuario" aria-labelledby="titulo-usuario"><div class="dialogo__cabecera"><h2 id="titulo-usuario">Usuario de prueba</h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar usuario">×</button></div><form id="formulario-usuario"><label>Nombre<input class="campo" id="nombre-usuario" required maxlength="60" /></label><label>Correo<input class="campo" id="correo-usuario" type="email" required /></label><label>Perfil<select class="campo" id="perfil-usuario"><option>Estudiante</option><option>Repartidor</option><option>Cafetería</option><option>Administrador</option></select></label><p class="error-formulario" id="error-usuario" role="alert"></p><button class="boton boton--principal boton--ancho">Guardar usuario</button></form></dialog>
-    <dialog id="dialogo-aviso" aria-labelledby="titulo-aviso"><div class="dialogo__cabecera"><h2 id="titulo-aviso"></h2><button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar aviso">×</button></div><p id="contenido-aviso"></p><div class="fila-acciones"><button class="boton boton--principal" id="confirmar-accion" hidden>Confirmar</button><button class="boton boton--secundario" data-cerrar-dialogo>Cerrar</button></div></dialog>
-    <template id="plantilla-navegacion"><button class="enlace-navegacion"><svg class="icono" aria-hidden="true"><use/></svg><span></span></button></template>
-    <template id="plantilla-categoria"><button class="boton boton-categoria" role="tab" aria-selected="false"><svg class="icono" aria-hidden="true"><use href="#simbolo-categorias"/></svg><span></span></button></template>
-    <template id="plantilla-producto"><article class="tarjeta-producto"><div class="tarjeta-producto__portada"><button class="tarjeta-producto__imagen" data-detalle><span class="imagen-contenedor"><img alt="" /><svg class="imagen-alternativa" aria-hidden="true"><use href="#simbolo-bisonte"/></svg></span></button><button class="boton-favorito" data-favorito aria-pressed="false"><svg class="icono" aria-hidden="true"><use href="#simbolo-favorito"/></svg></button></div><div class="tarjeta-producto__contenido"><button class="tarjeta-producto__nombre" data-detalle></button><p class="tarjeta-producto__descripcion"></p><span class="tarjeta-producto__tiempo"><svg class="icono" aria-hidden="true"><use href="#simbolo-reloj"/></svg><span></span></span><div class="tarjeta-producto__pie"><strong class="precio-producto"></strong><button class="boton boton-agregar" data-agregar>+</button></div></div></article></template>
-    <template id="plantilla-linea-carrito"><article class="linea-carrito"><div class="imagen-contenedor"><img alt="" /><svg class="imagen-alternativa" aria-hidden="true"><use href="#simbolo-bisonte"/></svg></div><div class="linea-carrito__informacion"><h3></h3><div class="linea-carrito__controles"><strong></strong><div class="selector-cantidad"><button class="boton boton--icono" data-quitar>−</button><span></span><button class="boton boton--icono" data-sumar>+</button></div></div></div></article></template>
-    <template id="plantilla-pedido"><article class="tarjeta pedido"><div class="encabezado-lista"><h2></h2><span class="insignia estado-pedido"></span></div><p class="pedido__productos"></p><div class="encabezado-lista"><span class="pedido__entrega"></span><strong class="pedido__total"></strong></div><p class="pedido__fecha nota"></p><progress class="progreso-pedido" max="4" value="0"></progress><p class="pedido__pago nota"></p><div class="fila-acciones acciones-pedido"><button class="boton boton--principal" data-avanzar-pedido hidden></button><button class="boton boton--secundario" data-aceptar-entrega hidden>Aceptar entrega</button><button class="boton boton--discreto" data-rechazar-entrega hidden>Rechazar entrega</button><button class="boton boton--peligro" data-rechazar-pedido hidden>Rechazar pedido</button><button class="boton boton--secundario" data-chat-pedido>Contactar cafetería</button><button class="boton boton--secundario" data-calificar-pedido hidden>Calificar</button></div></article></template>
-    <template id="plantilla-fila-producto"><tr><td class="celda-nombre"></td><td class="celda-categoria"></td><td class="celda-precio"></td><td><button class="boton" data-alternar-producto></button></td><td><div class="fila-acciones"><button class="boton boton--secundario" data-editar-producto>Editar</button><button class="boton boton--peligro" data-eliminar-producto>Eliminar</button></div></td></tr></template>
-    <template id="plantilla-fila-usuario"><tr><td class="celda-nombre"></td><td class="celda-correo"></td><td class="celda-perfil"></td><td class="celda-estado"></td><td><button class="boton boton--secundario" data-alternar-usuario></button></td></tr></template>
-    <template id="plantilla-mensaje"><article class="burbuja-mensaje"><p></p><time></time></article></template>
-    <template id="plantilla-calificacion"><article class="tarjeta"><div class="encabezado-lista"><h2></h2><strong></strong></div><p></p><time class="nota"></time></article></template>
-    <template id="plantilla-resumen-producto"><li><span></span><strong></strong></li></template>
-    <template id="plantilla-estado-reporte"><div class="linea-reporte"><span></span><meter min="0" max="1" value="0"></meter><strong></strong></div></template>
-    <template id="plantilla-categoria-administracion"><button class="boton boton--secundario"></button></template>
+
+    <!-- ============================================================
+         Diálogos
+         ============================================================ -->
+    <dialog id="dialogo-carrito" aria-labelledby="titulo-dialogo-carrito">
+      <div class="dialogo__cabecera">
+        <h2 id="titulo-dialogo-carrito">Carrito</h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar carrito">×</button>
+      </div>
+      <div id="contenido-dialogo-carrito"></div>
+    </dialog>
+
+    <dialog id="dialogo-producto" aria-labelledby="nombre-detalle-producto">
+      <div class="dialogo__cabecera">
+        <h2>Detalle del producto</h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar detalle">×</button>
+      </div>
+      <div class="imagen-contenedor detalle-imagen">
+        <img id="imagen-detalle-producto" alt="" />
+        <svg class="imagen-alternativa" aria-hidden="true"><use href="#simbolo-bisonte"/></svg>
+      </div>
+      <h3 id="nombre-detalle-producto"></h3>
+      <p id="descripcion-detalle-producto"></p>
+      <p class="nota" id="tiempo-detalle-producto"></p>
+      <p class="nota">Ingredientes y alérgenos: consultar con la cafetería.</p>
+      <button class="boton boton--principal boton--ancho" id="agregar-desde-detalle">Agregar</button>
+    </dialog>
+
+    <dialog id="dialogo-confirmacion" aria-labelledby="titulo-confirmacion">
+      <div class="dialogo__cabecera">
+        <h2 id="titulo-confirmacion">Confirmación del pedido</h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar confirmación">×</button>
+      </div>
+      <div class="resumen-entrega" id="resumen-entrega"></div>
+      <ul class="resumen-productos" id="resumen-productos"></ul>
+      <div class="encabezado-lista">
+        <h3>Total</h3>
+        <strong id="total-confirmacion"></strong>
+      </div>
+      <p class="nota">Pago exclusivamente en efectivo al recibir o recoger. Tarifa ilustrativa de entrega: $10. Este pedido de prueba no se enviará a la cafetería.</p>
+      <button class="boton boton--principal boton--ancho" id="confirmar-pedido">Confirmar pedido de prueba</button>
+    </dialog>
+
+    <dialog id="dialogo-acceso" aria-labelledby="titulo-acceso">
+      <div class="dialogo__cabecera">
+        <h2 id="titulo-acceso">Acceso institucional</h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar acceso">×</button>
+      </div>
+      <p class="nota">Simulación local, sin autenticación real. Dominio institucional pendiente de confirmación: itchihuahua2.edu.mx. No se guardan contraseñas.</p>
+      <form id="formulario-acceso">
+        <label>Operación<select class="campo" id="operacion-acceso">
+            <option value="inicio">Iniciar sesión</option>
+            <option value="registro">Registro de estudiante</option>
+            <option value="recuperacion">Recuperar contraseña</option>
+            <option value="verificacion">Verificar correo</option>
+          </select></label>
+        <label id="etiqueta-nombre-registro" hidden>Nombre<input class="campo" id="nombre-registro" maxlength="60" /></label>
+        <label>Correo institucional<input class="campo" id="correo-institucional" type="email" required placeholder="matricula@itchihuahua2.edu.mx" /></label>
+        <label id="etiqueta-contrasena">Contraseña de prueba<input class="campo" id="contrasena-acceso" type="password" minlength="8" autocomplete="off" /></label>
+        <label id="etiqueta-codigo" hidden>Código de prueba: 123456<input class="campo" id="codigo-verificacion" inputmode="numeric" maxlength="6" /></label>
+        <p class="error-formulario" id="error-acceso" role="alert"></p>
+        <button class="boton boton--principal boton--ancho">Continuar en modo demo</button>
+      </form>
+    </dialog>
+
+    <dialog id="dialogo-editar-producto" aria-labelledby="titulo-editar-producto">
+      <div class="dialogo__cabecera">
+        <h2 id="titulo-editar-producto">Producto</h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar formulario">×</button>
+      </div>
+      <form id="formulario-producto">
+        <label>Nombre<input class="campo" id="nombre-producto" required maxlength="70" /></label>
+        <label>Descripción<textarea class="campo" id="descripcion-producto" required maxlength="250"></textarea></label>
+        <div class="formulario-columnas">
+          <label>Precio (MXN)<input class="campo" id="precio-producto" type="number" min="1" max="10000" step=".01" required /></label>
+          <label>Categoría<select class="campo" id="categoria-producto" required></select></label>
+        </div>
+        <label>Preparación estimada<input class="campo" id="preparacion-producto" required maxlength="30" placeholder="10–15 min" /></label>
+        <label class="casilla"><input type="checkbox" id="disponibilidad-producto" checked />Disponible</label>
+        <button class="boton boton--principal boton--ancho">Guardar producto</button>
+      </form>
+    </dialog>
+
+    <dialog id="dialogo-calificacion" aria-labelledby="titulo-calificacion">
+      <div class="dialogo__cabecera">
+        <h2 id="titulo-calificacion">Calificar experiencia</h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar calificación">×</button>
+      </div>
+      <form id="formulario-calificacion">
+        <label>Calificación del servicio<select class="campo" id="estrellas-calificacion" required>
+            <option value="">Seleccionar</option>
+            <option value="5">5 estrellas</option>
+            <option value="4">4 estrellas</option>
+            <option value="3">3 estrellas</option>
+            <option value="2">2 estrellas</option>
+            <option value="1">1 estrella</option>
+          </select></label>
+        <label>Reseña (opcional)<textarea class="campo" id="resena-calificacion" maxlength="300"></textarea></label>
+        <button class="boton boton--principal boton--ancho">Guardar calificación</button>
+      </form>
+    </dialog>
+
+    <dialog id="dialogo-usuario" aria-labelledby="titulo-usuario">
+      <div class="dialogo__cabecera">
+        <h2 id="titulo-usuario">Usuario de prueba</h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar usuario">×</button>
+      </div>
+      <form id="formulario-usuario">
+        <label>Nombre<input class="campo" id="nombre-usuario" required maxlength="60" /></label>
+        <label>Correo<input class="campo" id="correo-usuario" type="email" required /></label>
+        <label>Perfil<select class="campo" id="perfil-usuario">
+            <option>Estudiante</option>
+            <option>Repartidor</option>
+            <option>Cafetería</option>
+            <option>Administrador</option>
+          </select></label>
+        <p class="error-formulario" id="error-usuario" role="alert"></p>
+        <button class="boton boton--principal boton--ancho">Guardar usuario</button>
+      </form>
+    </dialog>
+
+    <!-- Aviso genérico; el botón «Confirmar» solo aparece si hay una acción pendiente -->
+    <dialog id="dialogo-aviso" aria-labelledby="titulo-aviso">
+      <div class="dialogo__cabecera">
+        <h2 id="titulo-aviso"></h2>
+        <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar aviso">×</button>
+      </div>
+      <p id="contenido-aviso"></p>
+      <div class="fila-acciones">
+        <button class="boton boton--principal" id="confirmar-accion" hidden>Confirmar</button>
+        <button class="boton boton--secundario" data-cerrar-dialogo>Cerrar</button>
+      </div>
+    </dialog>
+
+    <!-- ============================================================
+         Plantillas que clona JavaScript (clonarPlantilla)
+         ============================================================ -->
+    <template id="plantilla-navegacion">
+      <button class="enlace-navegacion"><svg class="icono" aria-hidden="true"><use/></svg><span></span></button>
+    </template>
+
+    <template id="plantilla-categoria">
+      <button class="boton boton-categoria" role="tab" aria-selected="false"><svg class="icono" aria-hidden="true"><use href="#simbolo-categorias"/></svg><span></span></button>
+    </template>
+
+    <template id="plantilla-producto">
+      <article class="tarjeta-producto">
+        <div class="tarjeta-producto__portada">
+          <button class="tarjeta-producto__imagen" data-detalle>
+            <span class="imagen-contenedor"><img alt="" /><svg class="imagen-alternativa" aria-hidden="true"><use href="#simbolo-bisonte"/></svg></span>
+          </button>
+          <button class="boton-favorito" data-favorito aria-pressed="false">
+            <svg class="icono" aria-hidden="true"><use href="#simbolo-favorito"/></svg>
+          </button>
+        </div>
+        <div class="tarjeta-producto__contenido">
+          <button class="tarjeta-producto__nombre" data-detalle></button>
+          <p class="tarjeta-producto__descripcion"></p>
+          <span class="tarjeta-producto__tiempo"><svg class="icono" aria-hidden="true"><use href="#simbolo-reloj"/></svg><span></span></span>
+          <div class="tarjeta-producto__pie">
+            <strong class="precio-producto"></strong>
+            <button class="boton boton-agregar" data-agregar>+</button>
+          </div>
+        </div>
+      </article>
+    </template>
+
+    <template id="plantilla-linea-carrito">
+      <article class="linea-carrito">
+        <div class="imagen-contenedor"><img alt="" /><svg class="imagen-alternativa" aria-hidden="true"><use href="#simbolo-bisonte"/></svg></div>
+        <div class="linea-carrito__informacion">
+          <h3></h3>
+          <div class="linea-carrito__controles">
+            <strong></strong>
+            <div class="selector-cantidad">
+              <button class="boton boton--icono" data-quitar>−</button>
+              <span></span>
+              <button class="boton boton--icono" data-sumar>+</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </template>
+
+    <template id="plantilla-pedido">
+      <article class="tarjeta pedido">
+        <div class="encabezado-lista">
+          <h2></h2>
+          <span class="insignia estado-pedido"></span>
+        </div>
+        <p class="pedido__productos"></p>
+        <div class="encabezado-lista">
+          <span class="pedido__entrega"></span>
+          <strong class="pedido__total"></strong>
+        </div>
+        <p class="pedido__fecha nota"></p>
+        <progress class="progreso-pedido" max="4" value="0"></progress>
+        <p class="pedido__pago nota"></p>
+        <div class="fila-acciones acciones-pedido">
+          <button class="boton boton--principal" data-avanzar-pedido hidden></button>
+          <button class="boton boton--secundario" data-aceptar-entrega hidden>Aceptar entrega</button>
+          <button class="boton boton--discreto" data-rechazar-entrega hidden>Rechazar entrega</button>
+          <button class="boton boton--peligro" data-rechazar-pedido hidden>Rechazar pedido</button>
+          <button class="boton boton--secundario" data-chat-pedido>Contactar cafetería</button>
+          <button class="boton boton--secundario" data-calificar-pedido hidden>Calificar</button>
+        </div>
+      </article>
+    </template>
+
+    <template id="plantilla-fila-producto">
+      <tr>
+        <td class="celda-nombre"></td>
+        <td class="celda-categoria"></td>
+        <td class="celda-precio"></td>
+        <td><button class="boton" data-alternar-producto></button></td>
+        <td>
+          <div class="fila-acciones">
+            <button class="boton boton--secundario" data-editar-producto>Editar</button>
+            <button class="boton boton--peligro" data-eliminar-producto>Eliminar</button>
+          </div>
+        </td>
+      </tr>
+    </template>
+
+    <template id="plantilla-fila-usuario">
+      <tr>
+        <td class="celda-nombre"></td>
+        <td class="celda-correo"></td>
+        <td class="celda-perfil"></td>
+        <td class="celda-estado"></td>
+        <td><button class="boton boton--secundario" data-alternar-usuario></button></td>
+      </tr>
+    </template>
+
+    <template id="plantilla-mensaje">
+      <article class="burbuja-mensaje"><p></p><time></time></article>
+    </template>
+
+    <template id="plantilla-calificacion">
+      <article class="tarjeta">
+        <div class="encabezado-lista"><h2></h2><strong></strong></div>
+        <p></p>
+        <time class="nota"></time>
+      </article>
+    </template>
+
+    <template id="plantilla-resumen-producto">
+      <li><span></span><strong></strong></li>
+    </template>
+
+    <template id="plantilla-estado-reporte">
+      <div class="linea-reporte"><span></span><meter min="0" max="1" value="0"></meter><strong></strong></div>
+    </template>
+
+    <template id="plantilla-categoria-administracion">
+      <button class="boton boton--secundario"></button>
+    </template>
+
     <noscript><p>JavaScript debe estar habilitado para gestionar productos y pedidos.</p></noscript>
     <!-- figma:body-end -->
   </body>

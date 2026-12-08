@@ -1,0 +1,370 @@
+/* ==========================================================================
+   Componentes reutilizables: botones, campos, tarjetas, insignias,
+   encabezados, estados vacíos, imágenes, tablas, diálogos y notificaciones
+   ========================================================================== */
+
+/* ---------- Botones ---------- */
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.boton:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.boton--principal {
+  background: var(--purpura);
+  color: white;
+}
+
+.boton--secundario {
+  background: #f1f5f9;
+  color: var(--azul-oxford);
+}
+
+.boton--discreto {
+  color: var(--texto-secundario);
+}
+
+.boton--discreto:hover {
+  background: var(--fondo);
+}
+
+.boton--peligro {
+  color: var(--rojo);
+  background: #fef2f2;
+}
+
+.boton--icono {
+  padding: 8px;
+  min-width: 44px;
+  font-size: 24px;
+}
+
+.boton--ancho {
+  width: 100%;
+  justify-content: space-between;
+}
+
+/* ---------- Campos y formularios ---------- */
+
+.campo {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 11px 12px;
+  background: white;
+  font-size: 14px;
+}
+
+textarea.campo {
+  resize: vertical;
+  min-height: 96px;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+label .campo {
+  margin-top: 8px;
+}
+
+form > label {
+  margin-bottom: 18px;
+}
+
+.casilla {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.casilla input {
+  width: 20px;
+  accent-color: var(--purpura);
+}
+
+.formulario-columnas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.fila-formulario {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.fila-formulario label {
+  flex: 1;
+  min-width: 180px;
+}
+
+.fila-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.error-formulario {
+  color: var(--rojo);
+  margin: 12px 0;
+}
+
+/* ---------- Tarjetas e insignias ---------- */
+
+.tarjeta {
+  padding: 24px;
+  border: 1px solid var(--borde);
+  background: white;
+  border-radius: 16px;
+  min-width: 0;
+}
+
+.insignia {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--purpura-suave);
+  color: #5b21b6;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.insignia--correcta {
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.insignia--pendiente {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.insignia--rechazado {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.punto-estado {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #15803d;
+  flex-shrink: 0;
+}
+
+/* ---------- Encabezados de sección y de lista ---------- */
+
+.encabezado-seccion {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.encabezado-lista {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.encabezado-lista h2 {
+  font-size: 16px;
+}
+
+/* ---------- Estado vacío ---------- */
+
+.estado-vacio {
+  padding: 48px 24px;
+  text-align: center;
+  background: white;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+}
+
+.estado-vacio p {
+  margin-top: 12px;
+  color: var(--texto-secundario);
+}
+
+.estado-vacio__icono {
+  width: 64px;
+  height: 64px;
+  padding: 18px;
+  margin-bottom: 20px;
+  background: var(--purpura-suave);
+  color: var(--purpura);
+  border-radius: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+/* ---------- Imagen de producto con isotipo alternativo ---------- */
+
+.imagen-contenedor {
+  display: block;
+  position: relative;
+  background: var(--purpura-suave);
+  overflow: hidden;
+}
+
+.imagen-contenedor img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.imagen-alternativa {
+  display: none;
+  width: 56px;
+  height: 56px;
+  color: var(--purpura);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* JavaScript añade .imagen-fallida cuando la imagen no carga */
+.imagen-contenedor.imagen-fallida img {
+  display: none;
+}
+
+.imagen-fallida .imagen-alternativa {
+  display: block;
+}
+
+/* ---------- Tablas ---------- */
+
+.tabla-contenedor {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  background: white;
+}
+
+table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th {
+  background: #f1f5f9;
+}
+
+td,
+th {
+  padding: 16px;
+}
+
+td {
+  border-top: 1px solid #f1f5f9;
+}
+
+td .fila-acciones {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+
+td .boton {
+  white-space: nowrap;
+}
+
+.celda-nombre {
+  font-weight: 600;
+}
+
+/* ---------- Diálogos ---------- */
+
+dialog {
+  width: min(512px, calc(100% - 32px));
+  max-height: 90dvh;
+  border: 0;
+  border-radius: 24px;
+  padding: 24px;
+  color: var(--azul-oxford);
+  background: white;
+  box-shadow: 0 20px 50px #102a4333;
+  overflow-y: auto;
+}
+
+dialog::backdrop {
+  background: #102a4380;
+  backdrop-filter: blur(4px);
+}
+
+.dialogo__cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.dialogo__cabecera h2 {
+  font-size: 20px;
+}
+
+dialog h3 {
+  font-size: 24px;
+  margin: 20px 0 12px;
+}
+
+dialog .boton--ancho {
+  justify-content: center;
+  margin-top: 16px;
+}
+
+/* ---------- Notificación temporal ---------- */
+
+.notificacion {
+  position: fixed;
+  left: 50%;
+  top: 20px;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 16px 20px;
+  color: white;
+  background: var(--azul-oxford);
+  border-radius: 12px;
+  box-shadow: 0 4px 15px #102a4320;
+  font-size: 14px;
+  line-height: 1.6;
+}

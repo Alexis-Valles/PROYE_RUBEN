@@ -1,0 +1,215 @@
+/* ==========================================================================
+   Diseño adaptable (mobile first). Debe cargarse al final para que estas
+   reglas prevalezcan sobre las de los demás archivos.
+   ========================================================================== */
+
+/* ---------- Móvil grande (≥ 540px) ---------- */
+
+@media (min-width: 540px) {
+  .catalogo-productos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .buscador {
+    width: 256px;
+  }
+}
+
+/* ---------- Tableta (≥ 800px) ---------- */
+
+@media (min-width: 800px) {
+  .cabecera {
+    padding: 16px 32px;
+  }
+
+  .cabecera__acciones {
+    gap: 20px;
+  }
+
+  .contenido {
+    padding: 32px 32px 110px;
+  }
+
+  .solo-tableta {
+    display: inline-flex;
+  }
+
+  .acceso-perfil .solo-tableta {
+    display: block;
+  }
+
+  .indicadores {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Escritorio (≥ 1024px): aparece la barra lateral ---------- */
+
+@media (min-width: 1024px) {
+  .barra-lateral {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 220px;
+    padding: 24px;
+    background: white;
+    border-right: 1px solid var(--borde);
+    z-index: 30;
+    overflow-y: auto;
+  }
+
+  .marca {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--purpura);
+    font-size: 22px;
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.7px;
+  }
+
+  .marca small {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    margin-top: 4px;
+  }
+
+  .etiqueta-campus {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 36px;
+    padding: 12px 10px;
+    border-radius: 8px;
+    background: var(--fondo);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .etiqueta-seccion {
+    margin: 36px 12px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    color: var(--texto-secundario);
+  }
+
+  .navegacion {
+    display: grid;
+    gap: 8px;
+  }
+
+  .enlace-navegacion {
+    width: 100%;
+  }
+
+  .barra-lateral__pie {
+    margin-top: auto;
+    padding-top: 32px;
+  }
+
+  .barra-lateral__pie > .boton {
+    width: 100%;
+    justify-content: start;
+    padding-left: 12px;
+  }
+
+  .selector-perfil {
+    border-top: 1px solid #f1f5f9;
+    margin-top: 16px;
+    padding-top: 20px;
+    font-size: 12px;
+    color: var(--texto-secundario);
+    font-weight: 400;
+  }
+
+  .selector-perfil .campo {
+    padding: 8px;
+    background: var(--fondo);
+    border: 0;
+  }
+
+  .aplicacion {
+    margin-left: 220px;
+  }
+
+  .controles-moviles,
+  .navegacion-inferior {
+    display: none;
+  }
+
+  .solo-escritorio {
+    display: inline;
+  }
+
+  .contenido {
+    padding-bottom: 40px;
+  }
+
+  .carrito-flotante {
+    bottom: 24px;
+  }
+}
+
+/* ---------- Escritorio amplio (≥ 1280px): carrito como columna fija ---------- */
+
+@media (min-width: 1280px) {
+  .barra-lateral {
+    width: 236px;
+  }
+
+  .aplicacion {
+    margin-left: 236px;
+  }
+
+  .distribucion.con-carrito {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    align-items: stretch;
+  }
+
+  .con-carrito .panel-carrito {
+    display: block;
+  }
+
+  .panel-carrito__contenido {
+    position: sticky;
+    top: 28px;
+  }
+
+  .carrito-flotante {
+    display: none;
+  }
+}
+
+/* ---------- Pantallas muy amplias (≥ 1536px) ---------- */
+
+@media (min-width: 1536px) {
+  .distribucion.con-carrito {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  .catalogo-productos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Preferencia de movimiento reducido ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .tarjeta-producto:hover {
+    transform: none;
+  }
+}

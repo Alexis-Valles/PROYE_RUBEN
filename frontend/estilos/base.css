@@ -1,0 +1,212 @@
+/* ==========================================================================
+   Base: tipografías, variables, reinicio de estilos y utilidades
+   ========================================================================== */
+
+/* ---------- Tipografías ---------- */
+
+@font-face {
+  font-family: Inter;
+  src: url('../recursos/fuentes/inter-400.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('../recursos/fuentes/inter-600.ttf') format('truetype');
+  font-weight: 500 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('../recursos/fuentes/inter-700.ttf') format('truetype');
+  font-weight: 700 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('../recursos/fuentes/inter-900.ttf') format('truetype');
+  font-weight: 900;
+  font-display: swap;
+}
+
+/* ---------- Variables ---------- */
+
+:root {
+  --purpura: #6d28d9;
+  --azul-oscuro: #1e3a8a;
+  --azul-oxford: #102a43;
+  --fondo: #f8fafc;
+  --superficie: #ffffff;
+  --borde: #e2e8f0;
+  --texto-secundario: #475569;
+  --purpura-suave: #f4effd;
+  --verde: #166534;
+  --rojo: #991b1b;
+
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--azul-oxford);
+  background: var(--fondo);
+  font-synthesis: none;
+}
+
+/* ---------- Reinicio ---------- */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+}
+
+button:disabled {
+  background: #e2e8f0;
+  color: #475569;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--purpura);
+  outline-offset: 3px;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 30px;
+  letter-spacing: -0.7px;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: 20px;
+  line-height: 1.4;
+}
+
+h3 {
+  font-size: 16px;
+}
+
+p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+small {
+  font-size: 12px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Utilidades ---------- */
+
+/* Contenedor oculto de los <symbol> SVG */
+.simbolos {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icono {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Visible solo para lectores de pantalla */
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Enlace «Ir al contenido», visible al recibir foco con teclado */
+.salto-contenido {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 16px;
+  background: white;
+  border: 2px solid var(--purpura);
+  border-radius: 8px;
+}
+
+.salto-contenido:focus {
+  top: 8px;
+}
+
+.texto-secundario,
+.nota {
+  color: var(--texto-secundario);
+}
+
+.texto-pequeno,
+.nota {
+  font-size: 12px;
+}
+
+.nota {
+  margin: 14px 0;
+  line-height: 1.7;
+}
+
+.centrado {
+  text-align: center;
+}
+
+.acento {
+  color: var(--purpura);
+}
