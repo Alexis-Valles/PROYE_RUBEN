@@ -143,7 +143,7 @@ function mostrarConfirmacionDelPedido() {
 }
 
 /**
- * Envía el carrito a POST /api/pedidos, que llama a sp_crear_pedido en la base de datos.
+ * Envía el carrito a POST /api/pedidos, que llama al procedimiento sp_crear_pedido en la base de datos.
  * Si la BD rechaza el pedido (p. ej. sin existencias), la transacción se revierte completa
  * y se muestra el mensaje de la base de datos.
  */

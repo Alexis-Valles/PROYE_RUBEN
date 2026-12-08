@@ -31,8 +31,8 @@ INSERT INTO resena (id_pedido, calificacion) VALUES (1, 7);
 -- FK: no se puede borrar un producto que está en pedidos (falla: 23503)
 DELETE FROM producto WHERE id_producto = 1;
 
--- Trigger: la máquina de estados no permite saltos (falla: P0001)
-UPDATE pedido SET id_estado = (SELECT id_estado FROM estado_pedido WHERE nombre = 'entregado') WHERE id_pedido = 4;
+-- Trigger detalle_antes_insertar: no se agregan líneas a un pedido que ya no está pendiente (falla: P0001)
+INSERT INTO detalle_pedido (id_pedido, id_producto, cantidad, precio_unitario) VALUES (1, 6, 1, 0);
 
 -- ---------------------------------------------------------------------
 -- Tema 2 · DML, JOIN, subconsultas y vistas
@@ -98,7 +98,7 @@ SELECT table_name, column_name, privilege_type
    AND table_name IN ('usuario', 'notificacion')
  ORDER BY table_name, column_name, privilege_type;
 
--- Rutinas que puede ejecutar cada rol
+-- Rutinas que puede ejecutar cada rol (solo sp_crear_pedido para el estudiante; el admin todas)
 SELECT grantee, routine_name, routine_type
   FROM information_schema.routine_privileges
  WHERE routine_schema = 'cafeteria_tec2' AND grantee LIKE 'rol\_%'
@@ -157,11 +157,21 @@ SELECT existencias FROM inventario WHERE id_producto = 7;        -- volvió al v
 --           stock, T2 puede fallar con SQLSTATE 40001 (reintentar la transacción).
 
 -- ---------------------------------------------------------------------
--- Tema 5 · SQL procedural
+-- Tema 5 · SQL procedural: 7 triggers, 2 funciones y 1 procedimiento
 -- ---------------------------------------------------------------------
--- Catálogo de rutinas y triggers
+-- Conteo (devuelve 7, 2 y 1)
+SELECT (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'cafeteria_tec2' AND NOT t.tgisinternal) AS triggers,
+       (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'cafeteria_tec2' AND p.prokind = 'f' AND p.prorettype <> 'trigger'::regtype) AS funciones,
+       (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'cafeteria_tec2' AND p.prokind = 'p') AS procedimientos;
+
+-- Rutinas del esquema (las 6 con tipo de retorno trigger pertenecen a los triggers)
 SELECT p.proname AS rutina,
        CASE p.prokind WHEN 'p' THEN 'PROCEDURE' WHEN 'f' THEN 'FUNCTION' END AS tipo,
+       pg_get_function_result(p.oid) AS devuelve,
        p.prosecdef AS security_definer
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
  WHERE n.nspname = 'cafeteria_tec2'
@@ -174,25 +184,32 @@ SELECT c.relname AS tabla, t.tgname AS trigger, pg_get_triggerdef(t.oid) AS defi
  WHERE n.nspname = 'cafeteria_tec2' AND NOT t.tgisinternal
  ORDER BY c.relname, t.tgname;
 
-SELECT id_pedido, total, fn_calcular_total(id_pedido) AS total_recalculado FROM pedido;
-SELECT id_usuario, correo, fn_rol_usuario(id_usuario) AS rol FROM usuario;
+-- Funciones: total recalculado (pedido 1 = 175, pedido 4 = 130) y minutos de espera (pedido 4 = 25)
+SELECT id_pedido, total, fn_total_pedido(id_pedido) AS total_recalculado,
+       minutos_estimados, fn_minutos_espera(id_pedido) AS minutos_recalculados
+  FROM pedido ORDER BY id_pedido;
 
--- Flujo completo con SP: crear, avanzar (cafetería), asignar y entregar (repartidor).
--- Los OUT del CALL regresan como una fila (p_id_pedido, p_total). Se usa una
--- transacción con ROLLBACK final para no dejar datos; cambia por COMMIT para conservarlos.
+-- Procedimiento y triggers en una transacción con ROLLBACK final (no deja datos).
+-- Los OUT del CALL regresan como una fila (p_id_pedido, p_total).
 BEGIN ISOLATION LEVEL SERIALIZABLE;
 CALL sp_crear_pedido(1, 'entrega', 3, 'Demo en vivo', '[{"id_producto":5,"cantidad":1}]', NULL, NULL);
--- Anota el p_id_pedido devuelto (ej. 6) y úsalo abajo; aquí se toma el más reciente:
-SELECT MAX(id_pedido) AS pedido FROM pedido;
-CALL sp_cambiar_estado((SELECT MAX(id_pedido) FROM pedido), 'preparacion', 3);
-CALL sp_asignar_repartidor((SELECT MAX(id_pedido) FROM pedido), 2);
-CALL sp_cambiar_estado((SELECT MAX(id_pedido) FROM pedido), 'listo', 3);
--- CALL sp_cambiar_estado((SELECT MAX(id_pedido) FROM pedido), 'camino', 3);  -- falla: solo el repartidor asignado
-CALL sp_cambiar_estado((SELECT MAX(id_pedido) FROM pedido), 'camino', 2);
-CALL sp_cambiar_estado((SELECT MAX(id_pedido) FROM pedido), 'entregado', 2);
 
--- Auditoría generada por triggers (dentro de la misma transacción)
+-- pedido_antes_insertar: nace pendiente; detalle_antes_insertar: el precio es el del producto
+SELECT p.id_pedido, ep.nombre AS estado, p.total, p.minutos_estimados
+  FROM pedido p JOIN estado_pedido ep ON ep.id_estado = p.id_estado
+ WHERE p.id_pedido = (SELECT MAX(id_pedido) FROM pedido);
+SELECT id_producto, cantidad, precio_unitario FROM detalle_pedido
+ WHERE id_pedido = (SELECT MAX(id_pedido) FROM pedido);
+
+-- inventario_antes_actualizar: el descuento actualizó fecha_actualizacion
+SELECT id_producto, existencias, fecha_actualizacion FROM inventario WHERE id_producto = 5;
+SELECT * FROM movimiento_inventario ORDER BY id_movimiento DESC LIMIT 3;
 SELECT * FROM v_historial_pedido WHERE id_pedido = (SELECT MAX(id_pedido) FROM pedido);
-SELECT * FROM movimiento_inventario ORDER BY id_movimiento DESC LIMIT 5;
-SELECT * FROM notificacion WHERE id_pedido = (SELECT MAX(id_pedido) FROM pedido);
+
+-- Mientras está pendiente se puede modificar una línea (detalle_antes_actualizar)...
+UPDATE detalle_pedido SET cantidad = 2 WHERE id_pedido = (SELECT MAX(id_pedido) FROM pedido);
+-- ...pero si el pedido pasa a preparación, ya no (falla: Solo se modifican pedidos pendientes)
+UPDATE pedido SET id_estado = (SELECT id_estado FROM estado_pedido WHERE nombre = 'preparacion')
+ WHERE id_pedido = (SELECT MAX(id_pedido) FROM pedido);
+DELETE FROM detalle_pedido WHERE id_pedido = (SELECT MAX(id_pedido) FROM pedido);
 ROLLBACK;

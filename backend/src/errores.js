@@ -1,6 +1,6 @@
 /**
  * Traduce errores de PostgreSQL (SQLSTATE) a respuestas HTTP con mensajes claros.
- * Los RAISE EXCEPTION de los procedimientos y triggers (SQLSTATE P0001) llegan
+ * Los RAISE EXCEPTION del procedimiento y los triggers (SQLSTATE P0001) llegan
  * con su mensaje en español tal como se escribió en la BD.
  */
 export class ErrorApi extends Error {

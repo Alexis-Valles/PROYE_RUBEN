@@ -108,7 +108,7 @@ export function registrar(enrutador) {
      WHERE NOT EXISTS (SELECT 1 FROM cafeteria c WHERE c.id_ubicacion = u.id_ubicacion)
      ORDER BY e.nombre, u.nombre`));
 
-  // El costo de envío que muestra el carrito es el mismo que cobra fn_calcular_total.
+  // El costo de envío que muestra el carrito es el mismo que cobra fn_total_pedido.
   enrutador.get('/api/metodos-entrega', {}, async () =>
     consultar('publico', 'SELECT nombre, costo_envio FROM metodo_entrega ORDER BY nombre'));
 

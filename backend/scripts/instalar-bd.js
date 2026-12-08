@@ -1,8 +1,10 @@
 /**
  * Instala la base de datos cafeteria_tec2 en Supabase (PostgreSQL 17):
  *   1. En UNA transacción: cafeteria_tec2.sql (DDL + vistas), seed.sql (datos),
- *      procedural.sql (funciones, procedimientos y triggers) y roles.sql
- *      (roles rol_* y privilegios).
+ *      procedural.sql (7 triggers, 2 funciones y 1 procedimiento) y roles.sql
+ *      (roles rol_* y privilegios). Antes del COMMIT verifica que el esquema
+ *      tenga exactamente 7 triggers, 2 funciones y 1 procedimiento; si no,
+ *      hace ROLLBACK.
  *   2. Crea o actualiza las 5 cuentas LOGIN de la API (bison_publico, ...),
  *      miembros de su rol rol_*. Si falta la contraseña de alguna en el entorno
  *      (DB_PASS_PUBLICO, DB_PASS_ESTUDIANTE, DB_PASS_CAFETERIA,
@@ -10,10 +12,9 @@
  *      al final de backend/.env (sin leer ni mostrar el resto del archivo).
  *   3. Elimina la antigua cuenta de solo lectura bison_lectura, si existe.
  *
- * procedural.sql va DESPUÉS de seed.sql a propósito: el seed ya inserta de
- * forma explícita el historial, los movimientos de inventario y las
- * notificaciones que los triggers generarían; si los triggers existieran
- * durante el seed, esas filas se duplicarían.
+ * procedural.sql va DESPUÉS de seed.sql a propósito: el trigger pedido_antes_insertar
+ * forzaría 'pendiente' en los pedidos del seed y detalle_antes_insertar
+ * bloquearía los detalles de los pedidos que no están pendientes.
  *
  * Uso: npm run bd:instalar   (pruebas del SQL procedural: npm run bd:probar)
  * Variables (.env): SUPABASE_ADMIN_URL (usuario administrador),
@@ -54,6 +55,32 @@ function contrasenaDeCuenta(perfil, usuario) {
 
 const cliente = new pg.Client({ connectionString: urlAdmin, ssl: { rejectUnauthorized: false } });
 
+/** Cuenta triggers, funciones y procedimientos del esquema (sin contar los triggers internos de las FK). */
+async function contarObjetos() {
+  const { rows } = await cliente.query(
+    `SELECT (SELECT COUNT(*)::int FROM pg_trigger t
+                JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+               WHERE n.nspname = $1 AND NOT t.tgisinternal)                                   AS triggers,
+            (SELECT COUNT(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+               WHERE n.nspname = $1 AND p.prokind = 'f' AND p.prorettype <> 'trigger'::regtype) AS funciones,
+            (SELECT COUNT(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+               WHERE n.nspname = $1 AND p.prokind = 'p')                                      AS procedimientos,
+            (SELECT COUNT(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+               WHERE n.nspname = $1 AND p.prokind = 'f' AND p.prorettype = 'trigger'::regtype) AS funciones_trigger`,
+    [esquema]);
+  return rows[0];
+}
+
+/** Dentro de la transacción: si el conjunto no es exactamente 7/2/1, lanza error (=> ROLLBACK). */
+async function verificarObjetos() {
+  const n = await contarObjetos();
+  if (n.triggers !== 7 || n.funciones !== 2 || n.procedimientos !== 1) {
+    throw new Error(`Se esperaban 7 triggers, 2 funciones y 1 procedimiento y hay ${n.triggers} triggers, `
+      + `${n.funciones} funciones y ${n.procedimientos} procedimientos`);
+  }
+  console.log('✓ 7 triggers, 2 funciones y 1 procedimiento');
+}
+
 try {
   await cliente.connect();
 
@@ -63,6 +90,7 @@ try {
       await cliente.query(fs.readFileSync(path.join(carpetaSql, archivo), 'utf8'));
       console.log(`✓ ${archivo}`);
     }
+    await verificarObjetos();
     await cliente.query('COMMIT');
   } catch (error) {
     await cliente.query('ROLLBACK');
@@ -109,17 +137,11 @@ try {
   }
   console.table(resumen);
   const vistas = await cliente.query('SELECT COUNT(*)::int AS n FROM information_schema.views WHERE table_schema = $1', [esquema]);
-  const rutinas = await cliente.query(
-    `SELECT COUNT(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = $1`, [esquema]);
-  const triggers = await cliente.query(
-    `SELECT COUNT(*)::int AS n FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = $1 AND NOT t.tgisinternal`, [esquema]);
+  const objetos = await contarObjetos();
   const roles = await cliente.query(`SELECT COUNT(*)::int AS n FROM pg_roles WHERE rolname LIKE 'rol\\_%'`);
   const cuentas = await cliente.query(`SELECT COUNT(*)::int AS n FROM pg_roles WHERE rolname LIKE 'bison\\_%' AND rolcanlogin`);
-  console.log(`${resumen.length} tablas, ${vistas.rows[0].n} vistas, ${rutinas.rows[0].n} rutinas (funciones y procedimientos), `
-    + `${triggers.rows[0].n} triggers, ${roles.rows[0].n} roles rol_* y ${cuentas.rows[0].n} cuentas bison_* en el esquema ${esquema}`);
+  console.log(`${resumen.length} tablas, ${vistas.rows[0].n} vistas, `
+    + `${objetos.triggers} triggers, ${objetos.funciones} funciones y ${objetos.procedimientos} procedimiento (más ${objetos.funciones_trigger} funciones de trigger), ${roles.rows[0].n} roles rol_* y ${cuentas.rows[0].n} cuentas bison_* en el esquema ${esquema}`);
 } catch (error) {
   console.error(`✗ Falló la instalación: ${error.message}`);
   process.exitCode = 1;

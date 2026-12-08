@@ -5,7 +5,8 @@
 --
 --  Los pedidos de ejemplo se insertan con su resultado final: historial,
 --  notificaciones, descuento de inventario y movimientos van explícitos,
---  porque procedural.sql (triggers) se instala DESPUÉS de este archivo.
+--  porque procedural.sql se instala DESPUÉS de este archivo: sus triggers
+--  cambiarían el estado y el precio de los pedidos de ejemplo.
 --
 --  Cuentas demo (todas con contraseña  Bison2026! ):
 --    alex@itchihuahua2.edu.mx     Estudiante
@@ -108,7 +109,7 @@ INSERT INTO inventario (id_inventario, id_producto, existencias, existencias_min
 INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad)
 SELECT id_inventario, 4, 'entrada', existencias FROM inventario;
 
--- ---------- Pedidos de ejemplo (resultado final de los SP + triggers) ----------
+-- ---------- Pedidos de ejemplo (resultado final de crear y avanzar cada pedido) ----------
 -- Inventario final: el descuento por cada línea y la devolución del pedido 3
 -- (rechazado) ya están aplicados; el Combo Bison queda en 4 existencias.
 UPDATE inventario SET existencias = CASE id_inventario

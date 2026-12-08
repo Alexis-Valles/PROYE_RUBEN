@@ -180,7 +180,7 @@ async function registrarEstudiante(correo, contrasena) {
 
 /* ---------- Notificaciones ---------- */
 
-/** Lista las notificaciones que generan los triggers de la BD y las marca como leídas. */
+/** Lista las notificaciones que genera la base de datos y las marca como leídas. */
 async function mostrarNotificacionesDelUsuario() {
   if (!estadoAplicacion.sesion) {
     mostrarAviso('Sin sesión', 'Inicia sesión para ver tus notificaciones.');
@@ -195,7 +195,7 @@ async function mostrarNotificacionesDelUsuario() {
     });
     mostrarAviso(
       'Notificaciones',
-      lineas.length ? `${lineas.join('\n')}\n\nGeneradas por triggers de la BD.` : 'Sin notificaciones.',
+      lineas.length ? `${lineas.join('\n')}\n\nGeneradas por la base de datos.` : 'Sin notificaciones.',
     );
     if (notificaciones.some((notificacion) => !notificacion.leida)) {
       await ejecutarApi('/notificaciones/leidas', { metodo: 'PATCH' });
