@@ -3,7 +3,7 @@
  * puntos de entrega. Lectura con la cuenta 'publico'; escritura con la
  * cuenta del rol que inició sesión (cafeteria o admin).
  */
-import { consultar, consultarUno, insertar, transaccion } from '../db.js';
+import { consultar, consultarUno, ejecutar, transaccion } from '../db.js';
 import { ErrorApi } from '../errores.js';
 import { booleano, decimal, entero, texto } from '../validacion.js';
 
@@ -27,7 +27,7 @@ function productoDesdeFila(fila) {
 async function cafeteriaDelGestor(conexion, usuario, idSolicitado) {
   if (usuario.rol === 'cafeteria') {
     const fila = await conexion.consultarUno(
-      'SELECT id_cafeteria FROM personal_cafeteria WHERE id_usuario = ?', [usuario.id]);
+      'SELECT id_cafeteria FROM personal_cafeteria WHERE id_usuario = $1', [usuario.id]);
     if (!fila) throw new ErrorApi(403, 'Tu cuenta no está asignada a una cafetería');
     return fila.id_cafeteria;
   }
@@ -54,14 +54,14 @@ function leerProducto(cuerpo, parcial = false) {
 /** Registra un ajuste de inventario (diferencia firmada) dentro de la transacción abierta. */
 async function ajustarInventario(conexion, idProducto, existenciasNuevas, idUsuario) {
   const inventario = await conexion.consultarUno(
-    'SELECT id_inventario, existencias FROM inventario WHERE id_producto = ? FOR UPDATE', [idProducto]);
+    'SELECT id_inventario, existencias FROM inventario WHERE id_producto = $1 FOR UPDATE', [idProducto]);
   if (!inventario) throw new ErrorApi(404, 'Producto sin inventario');
   const diferencia = existenciasNuevas - inventario.existencias;
   if (diferencia === 0) return;
-  await conexion.consultar('UPDATE inventario SET existencias = ? WHERE id_inventario = ?',
+  await conexion.ejecutar('UPDATE inventario SET existencias = $1 WHERE id_inventario = $2',
     [existenciasNuevas, inventario.id_inventario]);
-  await conexion.consultar(
-    "INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad) VALUES (?, ?, 'ajuste', ?)",
+  await conexion.ejecutar(
+    "INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad) VALUES ($1, $2, 'ajuste', $3)",
     [inventario.id_inventario, idUsuario, diferencia]);
 }
 
@@ -73,8 +73,8 @@ export function registrar(enrutador) {
   enrutador.post('/api/categorias', { roles: GESTORES }, async ({ usuario, cuerpo }) => {
     const nombre = texto(cuerpo.nombre, 'nombre', { max: 60 });
     const descripcion = texto(cuerpo.descripcion, 'descripcion', { requerido: false });
-    const idCategoria = await insertar(usuario.rol,
-      'INSERT INTO categoria (nombre, descripcion) VALUES (?, ?)', [nombre, descripcion], 'id_categoria');
+    const { id_categoria: idCategoria } = await consultarUno(usuario.rol,
+      'INSERT INTO categoria (nombre, descripcion) VALUES ($1, $2) RETURNING id_categoria', [nombre, descripcion]);
     return { estado: 201, datos: { id_categoria: idCategoria, nombre, descripcion } };
   });
 
@@ -82,19 +82,19 @@ export function registrar(enrutador) {
     const id = entero(parametros.id, 'id', { min: 1 });
     const nombre = texto(cuerpo.nombre, 'nombre', { max: 60 });
     const descripcion = texto(cuerpo.descripcion, 'descripcion', { requerido: false });
-    const resultado = await consultar(usuario.rol,
-      'UPDATE categoria SET nombre = ?, descripcion = ? WHERE id_categoria = ?', [nombre, descripcion, id]);
-    if (!resultado.affectedRows) throw new ErrorApi(404, 'Categoría no encontrada');
+    const resultado = await ejecutar(usuario.rol,
+      'UPDATE categoria SET nombre = $1, descripcion = $2 WHERE id_categoria = $3', [nombre, descripcion, id]);
+    if (!resultado.rowCount) throw new ErrorApi(404, 'Categoría no encontrada');
     return { id_categoria: id, nombre, descripcion };
   });
 
   enrutador.delete('/api/categorias/:id', { roles: GESTORES }, async ({ usuario, parametros }) => {
     const id = entero(parametros.id, 'id', { min: 1 });
     try {
-      const resultado = await consultar(usuario.rol, 'DELETE FROM categoria WHERE id_categoria = ?', [id]);
-      if (!resultado.affectedRows) throw new ErrorApi(404, 'Categoría no encontrada');
+      const resultado = await ejecutar(usuario.rol, 'DELETE FROM categoria WHERE id_categoria = $1', [id]);
+      if (!resultado.rowCount) throw new ErrorApi(404, 'Categoría no encontrada');
     } catch (error) {
-      if (error.errno === 1451) throw new ErrorApi(409, 'Categoría en uso: reasigna o elimina sus productos primero', 'llave foránea');
+      if (error.code === '23503') throw new ErrorApi(409, 'Categoría en uso: reasigna o elimina sus productos primero', 'llave foránea');
       throw error;
     }
     return { eliminado: true };
@@ -116,16 +116,16 @@ export function registrar(enrutador) {
   enrutador.get('/api/productos', {}, async ({ consulta }) => {
     const condiciones = [];
     const parametros = [];
-    if (consulta.get('categoria')) { condiciones.push('categoria = ?'); parametros.push(consulta.get('categoria')); }
-    if (consulta.get('q')) { condiciones.push('LOWER(nombre) LIKE LOWER(?)'); parametros.push(`%${consulta.get('q')}%`); }
-    if (consulta.get('solo_disponibles') === 'true') condiciones.push('se_puede_pedir = TRUE');
+    if (consulta.get('categoria')) { parametros.push(consulta.get('categoria')); condiciones.push(`categoria = $${parametros.length}`); }
+    if (consulta.get('q')) { parametros.push(`%${consulta.get('q')}%`); condiciones.push(`nombre ILIKE $${parametros.length}`); }
+    if (consulta.get('solo_disponibles') === 'true') condiciones.push('se_puede_pedir');
     const donde = condiciones.length ? ` WHERE ${condiciones.join(' AND ')}` : '';
     const filas = await consultar('publico', `${SELECT_CATALOGO}${donde} ORDER BY categoria, nombre`, parametros);
     return filas.map(productoDesdeFila);
   });
 
   enrutador.get('/api/productos/:id', {}, async ({ parametros }) => {
-    const fila = await consultarUno('publico', `${SELECT_CATALOGO} WHERE id_producto = ?`,
+    const fila = await consultarUno('publico', `${SELECT_CATALOGO} WHERE id_producto = $1`,
       [entero(parametros.id, 'id', { min: 1 })]);
     if (!fila) throw new ErrorApi(404, 'Producto no encontrado');
     return productoDesdeFila(fila);
@@ -136,21 +136,22 @@ export function registrar(enrutador) {
     const datos = leerProducto(cuerpo);
     const producto = await transaccion(usuario.rol, 'READ COMMITTED', async conexion => {
       const idCafeteria = await cafeteriaDelGestor(conexion, usuario, entero(cuerpo.id_cafeteria, 'id_cafeteria', { requerido: false, min: 1 }));
-      const idProducto = await conexion.insertar(
+      const { id_producto: idProducto } = await conexion.consultarUno(
         `INSERT INTO producto (id_cafeteria, id_categoria, nombre, descripcion, precio, minutos_preparacion, url_imagen, disponible)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id_producto`,
         [idCafeteria, datos.id_categoria, datos.nombre, datos.descripcion, datos.precio,
           datos.minutos_preparacion ?? 0, datos.url_imagen ?? 'recursos/imagenes/producto-sin-imagen.svg',
-          datos.disponible ?? true], 'id_producto');
-      const idInventario = await conexion.insertar(
-        'INSERT INTO inventario (id_producto, existencias, existencias_minimas) VALUES (?, ?, ?)',
-        [idProducto, datos.existencias ?? 0, datos.existencias_minimas ?? 5], 'id_inventario');
+          datos.disponible ?? true]);
+      const inventario = await conexion.consultarUno(
+        'INSERT INTO inventario (id_producto, existencias, existencias_minimas) VALUES ($1, $2, $3) RETURNING id_inventario',
+        [idProducto, datos.existencias ?? 0, datos.existencias_minimas ?? 5]);
       if (datos.existencias) {
-        await conexion.consultar(
-          "INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad) VALUES (?, ?, 'entrada', ?)",
-          [idInventario, usuario.id, datos.existencias]);
+        await conexion.ejecutar(
+          "INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad) VALUES ($1, $2, 'entrada', $3)",
+          [inventario.id_inventario, usuario.id, datos.existencias]);
       }
-      return conexion.consultarUno(`${SELECT_CATALOGO} WHERE id_producto = ?`, [idProducto]);
+      return conexion.consultarUno(`${SELECT_CATALOGO} WHERE id_producto = $1`, [idProducto]);
     });
     return { estado: 201, datos: productoDesdeFila(producto) };
   });
@@ -159,18 +160,18 @@ export function registrar(enrutador) {
     const id = entero(parametros.id, 'id', { min: 1 });
     const datos = leerProducto(cuerpo);
     const producto = await transaccion(usuario.rol, 'READ COMMITTED', async conexion => {
-      const resultado = await conexion.consultar(
+      const resultado = await conexion.ejecutar(
         `UPDATE producto
-            SET nombre = ?, descripcion = ?, precio = ?, id_categoria = ?,
-                minutos_preparacion = COALESCE(?, minutos_preparacion),
-                url_imagen = COALESCE(?, url_imagen),
-                disponible = COALESCE(?, disponible)
-          WHERE id_producto = ?`,
+            SET nombre = $1, descripcion = $2, precio = $3, id_categoria = $4,
+                minutos_preparacion = COALESCE($5::int, minutos_preparacion),
+                url_imagen = COALESCE($6::varchar, url_imagen),
+                disponible = COALESCE($7::boolean, disponible)
+          WHERE id_producto = $8`,
         [datos.nombre, datos.descripcion, datos.precio, datos.id_categoria,
           datos.minutos_preparacion, datos.url_imagen, datos.disponible, id]);
-      if (!resultado.affectedRows) throw new ErrorApi(404, 'Producto no encontrado');
+      if (!resultado.rowCount) throw new ErrorApi(404, 'Producto no encontrado');
       if (datos.existencias !== null) await ajustarInventario(conexion, id, datos.existencias, usuario.id);
-      return conexion.consultarUno(`${SELECT_CATALOGO} WHERE id_producto = ?`, [id]);
+      return conexion.consultarUno(`${SELECT_CATALOGO} WHERE id_producto = $1`, [id]);
     });
     return productoDesdeFila(producto);
   });
@@ -178,8 +179,8 @@ export function registrar(enrutador) {
   enrutador.patch('/api/productos/:id/disponibilidad', { roles: GESTORES }, async ({ usuario, cuerpo, parametros }) => {
     const id = entero(parametros.id, 'id', { min: 1 });
     const disponible = booleano(cuerpo.disponible, 'disponible');
-    const resultado = await consultar(usuario.rol, 'UPDATE producto SET disponible = ? WHERE id_producto = ?', [disponible, id]);
-    if (!resultado.affectedRows) throw new ErrorApi(404, 'Producto no encontrado');
+    const resultado = await ejecutar(usuario.rol, 'UPDATE producto SET disponible = $1 WHERE id_producto = $2', [disponible, id]);
+    if (!resultado.rowCount) throw new ErrorApi(404, 'Producto no encontrado');
     return { id_producto: id, disponible };
   });
 
@@ -187,16 +188,16 @@ export function registrar(enrutador) {
     const id = entero(parametros.id, 'id', { min: 1 });
     const existencias = entero(cuerpo.existencias, 'existencias', { min: 0, max: 100000 });
     await transaccion(usuario.rol, 'READ COMMITTED', conexion => ajustarInventario(conexion, id, existencias, usuario.id));
-    return productoDesdeFila(await consultarUno('publico', `${SELECT_CATALOGO} WHERE id_producto = ?`, [id]));
+    return productoDesdeFila(await consultarUno('publico', `${SELECT_CATALOGO} WHERE id_producto = $1`, [id]));
   });
 
   enrutador.delete('/api/productos/:id', { roles: GESTORES }, async ({ usuario, parametros }) => {
     const id = entero(parametros.id, 'id', { min: 1 });
     try {
-      const resultado = await consultar(usuario.rol, 'DELETE FROM producto WHERE id_producto = ?', [id]);
-      if (!resultado.affectedRows) throw new ErrorApi(404, 'Producto no encontrado');
+      const resultado = await ejecutar(usuario.rol, 'DELETE FROM producto WHERE id_producto = $1', [id]);
+      if (!resultado.rowCount) throw new ErrorApi(404, 'Producto no encontrado');
     } catch (error) {
-      if (error.errno === 1451) {
+      if (error.code === '23503') {
         throw new ErrorApi(409, 'El producto aparece en pedidos y no puede eliminarse (FK). Márcalo como agotado.', 'llave foránea');
       }
       throw error;

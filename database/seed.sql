@@ -1,7 +1,11 @@
 -- =====================================================================
---  Bison Delivery · datos iniciales (seed)
---  Ejecutar después de cafeteria_tec2.sql:
---    mysql -u root -p < database/seed.sql
+--  Bison Delivery · datos iniciales (seed) · versión PostgreSQL
+--  Ejecutar después de cafeteria_tec2.sql (lo hace el instalador):
+--    cd backend && npm run bd:instalar
+--
+--  Los pedidos de ejemplo se insertan con su resultado final: historial,
+--  notificaciones, descuento de inventario y movimientos van explícitos,
+--  porque procedural.sql (triggers) se instala DESPUÉS de este archivo.
 --
 --  Cuentas demo (todas con contraseña  Bison2026! ):
 --    alex@itchihuahua2.edu.mx     Estudiante
@@ -12,8 +16,8 @@
 --    mariana@itchihuahua2.edu.mx  Administrador
 --  Los hashes se generaron con:  cd backend && npm run hash -- "Bison2026!"
 -- =====================================================================
-SET NAMES utf8mb4;
-USE cafeteria_tec2;
+SET timezone = 'America/Chihuahua';
+SET search_path = cafeteria_tec2;
 
 -- ---------- Campus ----------
 INSERT INTO edificio (id_edificio, nombre, descripcion) VALUES
@@ -104,36 +108,113 @@ INSERT INTO inventario (id_inventario, id_producto, existencias, existencias_min
 INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad)
 SELECT id_inventario, 4, 'entrada', existencias FROM inventario;
 
--- ---------- Pedidos de ejemplo creados con los procedimientos almacenados ----------
--- (así el seed también prueba sp_crear_pedido, sp_asignar_repartidor,
---  sp_cambiar_estado, sp_registrar_resena y todos los triggers)
+-- ---------- Pedidos de ejemplo (resultado final de los SP + triggers) ----------
+-- Inventario final: el descuento por cada línea y la devolución del pedido 3
+-- (rechazado) ya están aplicados; el Combo Bison queda en 4 existencias.
+UPDATE inventario SET existencias = CASE id_inventario
+  WHEN 1 THEN 38 WHEN 2 THEN 40 WHEN 3 THEN 39 WHEN 4 THEN 59
+  WHEN 5 THEN 30 WHEN 6 THEN 77 WHEN 7 THEN 4 END;
 
 -- Pedido 1: Alex, a domicilio, entregado por Diego y reseñado
-CALL sp_crear_pedido(1, 'entrega', 1, 'Sin cebolla', '[{"id_producto":1,"cantidad":2},{"id_producto":4,"cantidad":1}]', @p1, @t1);
-CALL sp_cambiar_estado(@p1, 'preparacion', 3);
-CALL sp_asignar_repartidor(@p1, 2);
-CALL sp_cambiar_estado(@p1, 'listo', 3);
-CALL sp_cambiar_estado(@p1, 'camino', 2);
-CALL sp_cambiar_estado(@p1, 'entregado', 2);
-CALL sp_registrar_resena(@p1, 1, 5, 'Llegó caliente y rápido');
-
--- Pedido 2: Sofía, recoge en cafetería
-CALL sp_crear_pedido(5, 'recogida', NULL, NULL, '[{"id_producto":3,"cantidad":1},{"id_producto":6,"cantidad":2}]', @p2, @t2);
-CALL sp_cambiar_estado(@p2, 'preparacion', 4);
-CALL sp_cambiar_estado(@p2, 'listo', 3);
-CALL sp_cambiar_estado(@p2, 'entregado', 3);
-CALL sp_registrar_resena(@p2, 5, 4, 'Bien, el café algo tibio');
-
--- Pedido 3: Sofía, rechazado por la cafetería (el trigger devuelve el inventario)
-CALL sp_crear_pedido(5, 'entrega', 3, NULL, '[{"id_producto":2,"cantidad":3}]', @p3, @t3);
-CALL sp_cambiar_estado(@p3, 'rechazado', 3);
-
+-- Pedido 2: Sofía, recoge en cafetería (entregado y reseñado)
+-- Pedido 3: Sofía, rechazado por la cafetería
 -- Pedido 4: Alex, pendiente (para avanzarlo en vivo durante la demo)
-CALL sp_crear_pedido(1, 'entrega', 2, NULL, '[{"id_producto":7,"cantidad":1},{"id_producto":6,"cantidad":1}]', @p4, @t4);
+-- Los pedidos cerrados (1 a 3) llevan fecha de ayer para el reporte de ventas diarias.
+INSERT INTO pedido (id_pedido, id_estudiante, id_cafeteria, id_estado, id_metodo_entrega, minutos_estimados, total, notas, fecha_creacion) VALUES
+  (1, 1, 1, 5, 1, 25, 175.00, 'Sin cebolla', LOCALTIMESTAMP - INTERVAL '1 day'),
+  (2, 5, 1, 5, 2, 10,  95.00, NULL,          LOCALTIMESTAMP - INTERVAL '1 day'),
+  (3, 5, 1, 6, 1, 20, 130.00, NULL,          LOCALTIMESTAMP - INTERVAL '1 day'),
+  (4, 1, 1, 1, 1, 25, 130.00, NULL,          LOCALTIMESTAMP);
 
--- Fechas de ayer para los pedidos cerrados (para el reporte de ventas diarias)
-UPDATE pedido SET fecha_creacion = fecha_creacion - INTERVAL 1 DAY WHERE id_pedido IN (@p1, @p2, @p3);
-UPDATE historial_estado_pedido SET fecha_cambio = fecha_cambio - INTERVAL 1 DAY WHERE id_pedido IN (@p1, @p2, @p3);
+INSERT INTO detalle_pedido (id_detalle, id_pedido, id_producto, cantidad, precio_unitario) VALUES
+  (1, 1, 1, 2, 65.00),
+  (2, 1, 4, 1, 35.00),
+  (3, 2, 3, 1, 45.00),
+  (4, 2, 6, 2, 25.00),
+  (5, 3, 2, 3, 40.00),
+  (6, 4, 7, 1, 95.00),
+  (7, 4, 6, 1, 25.00);
+
+INSERT INTO entrega (id_entrega, id_pedido, id_repartidor, id_ubicacion, fecha_asignacion, fecha_recogido, fecha_entregado) VALUES
+  (1, 1, 2,    1, LOCALTIMESTAMP, LOCALTIMESTAMP, LOCALTIMESTAMP),
+  (2, 3, NULL, 3, NULL, NULL, NULL),
+  (3, 4, NULL, 2, NULL, NULL, NULL);
+
+INSERT INTO pago (id_pago, id_pedido, id_metodo_pago, monto, estado_pago, fecha_pago) VALUES
+  (1, 1, 1, 175.00, 'pagado',    LOCALTIMESTAMP),
+  (2, 2, 1,  95.00, 'pagado',    LOCALTIMESTAMP),
+  (3, 3, 1, 130.00, 'rechazado', NULL),
+  (4, 4, 1, 130.00, 'pendiente', NULL);
+
+-- Historial de estados (inicial + un renglón por cambio); ids 1 a 11 son de ayer
+INSERT INTO historial_estado_pedido (id_historial, id_pedido, id_estado, cambiado_por, fecha_cambio) VALUES
+  (1,  1, 1, 1, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (2,  1, 2, 3, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (3,  1, 3, 3, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (4,  1, 4, 2, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (5,  1, 5, 2, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (6,  2, 1, 5, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (7,  2, 2, 4, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (8,  2, 3, 3, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (9,  2, 5, 3, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (10, 3, 1, 5, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (11, 3, 6, 3, LOCALTIMESTAMP - INTERVAL '1 day'),
+  (12, 4, 1, 1, LOCALTIMESTAMP);
+
+-- Movimientos de inventario: salidas por línea de pedido y la entrada por el rechazo
+INSERT INTO movimiento_inventario (id_movimiento, id_inventario, id_usuario, tipo_movimiento, cantidad) VALUES
+  (8,  1, 1, 'salida',  2),
+  (9,  4, 1, 'salida',  1),
+  (10, 3, 5, 'salida',  1),
+  (11, 6, 5, 'salida',  2),
+  (12, 2, 5, 'salida',  3),
+  (13, 2, 3, 'entrada', 3),
+  (14, 7, 1, 'salida',  1),
+  (15, 6, 1, 'salida',  1);
+
+INSERT INTO resena (id_resena, id_pedido, calificacion, comentario) VALUES
+  (1, 1, 5, 'Llegó caliente y rápido'),
+  (2, 2, 4, 'Bien, el café algo tibio');
+
+INSERT INTO notificacion (id_notificacion, id_usuario, id_pedido, mensaje) VALUES
+  (1,  1, 1, 'Pedido #1 recibido; pendiente de confirmación'),
+  (2,  3, 1, 'Nuevo pedido #1 por confirmar'),
+  (3,  1, 1, 'Tu pedido #1: En preparación'),
+  (4,  1, 1, 'Tu pedido #1 lo entregará Diego Ríos'),
+  (5,  1, 1, 'Tu pedido #1: Listo'),
+  (6,  2, 1, 'Pedido #1 listo para recoger en cafetería'),
+  (7,  1, 1, 'Tu pedido #1: En camino'),
+  (8,  1, 1, 'Tu pedido #1: Entregado'),
+  (9,  5, 2, 'Pedido #2 recibido; pendiente de confirmación'),
+  (10, 3, 2, 'Nuevo pedido #2 por confirmar'),
+  (11, 5, 2, 'Tu pedido #2: En preparación'),
+  (12, 5, 2, 'Tu pedido #2: Listo'),
+  (13, 5, 2, 'Tu pedido #2: Entregado'),
+  (14, 5, 3, 'Pedido #3 recibido; pendiente de confirmación'),
+  (15, 3, 3, 'Nuevo pedido #3 por confirmar'),
+  (16, 5, 3, 'Tu pedido #3: Rechazado'),
+  (17, 1, 4, 'Pedido #4 recibido; pendiente de confirmación'),
+  (18, 3, 4, 'Nuevo pedido #4 por confirmar');
+
+-- ---------- Identidades: la siguiente clave generada parte del máximo ----------
+-- (el seed insertó ids explícitos, que no avanzan la secuencia en PostgreSQL)
+DO $$
+DECLARE
+  v_col RECORD;
+  v_max BIGINT;
+BEGIN
+  FOR v_col IN
+    SELECT table_name, column_name
+      FROM information_schema.columns
+     WHERE table_schema = 'cafeteria_tec2' AND is_identity = 'YES'
+  LOOP
+    EXECUTE format('SELECT max(%I) FROM cafeteria_tec2.%I', v_col.column_name, v_col.table_name) INTO v_max;
+    IF v_max IS NOT NULL THEN
+      PERFORM setval(pg_get_serial_sequence(format('cafeteria_tec2.%I', v_col.table_name), v_col.column_name), v_max);
+    END IF;
+  END LOOP;
+END
+$$;
 
 SELECT 'Seed cargado' AS resultado,
        (SELECT COUNT(*) FROM producto) AS productos,

@@ -35,7 +35,7 @@ async function entrar(correo) {
 
 const salud = await api('/salud');
 comprobar('API y BD responden (GET /salud)', salud.estado === 200, JSON.stringify(salud.datos));
-console.log(`    ${salud.datos.version} · ${salud.datos.usuario_bd} · rol activo ${salud.datos.rol_bd}`);
+console.log(`    ${salud.datos.version} · ${salud.datos.usuario_bd} · esquema ${salud.datos.esquema}`);
 
 // ---------- Auth ----------
 const malDominio = await api('/auth/login', { metodo: 'POST', cuerpo: { correo: 'alex@gmail.com', contrasena: CONTRASENA } });
@@ -82,7 +82,7 @@ const sinStock = await api('/pedidos', { metodo: 'POST', token: tokenAlex, cuerp
   lineas: [{ id_producto: cafe.id_producto, cantidad: 1 }, { id_producto: combo.id_producto, cantidad: 50 }],
 } });
 const despues = (await api('/productos')).datos.find(producto => producto.id_producto === cafe.id_producto).existencias;
-comprobar('Pedido sin existencias → 409 con mensaje del SIGNAL', sinStock.estado === 409 && /Existencias insuficientes/.test(sinStock.datos.error), JSON.stringify(sinStock.datos));
+comprobar('Pedido sin existencias → 409 con mensaje del RAISE', sinStock.estado === 409 && /Existencias insuficientes/.test(sinStock.datos.error), JSON.stringify(sinStock.datos));
 comprobar('ROLLBACK: el café de la primera línea no se descontó', antes === despues, `antes ${antes}, después ${despues}`);
 
 // ---------- Pedido válido y flujo de estados ----------
@@ -160,18 +160,12 @@ comprobar('BD niega a cafetería borrar historial y permite editar precios',
   !fila('cafeteria').borrar_historial.permitido && fila('cafeteria').editar_precios.permitido);
 comprobar('BD permite todo al admin', Object.values(fila('admin')).every(prueba => prueba.permitido));
 
-// ---------- Conectividad (motor principal + el otro, opcional) ----------
+// ---------- Conectividad (Supabase, driver pg) ----------
 const conectividad = await api('/conectividad');
-const enSupabase = String(salud.datos.motor ?? '').includes('Supabase');
-const [principal, secundario] = enSupabase ? ['supabase', 'mysql'] : ['mysql', 'supabase'];
-const nombres = { mysql: 'MySQL', supabase: 'Supabase' };
-comprobar(`Conectividad: ${nombres[principal]} (principal) responde`,
-  conectividad.estado === 200 && conectividad.datos[principal]?.ok === true, JSON.stringify(conectividad.datos));
-if (conectividad.datos[secundario]?.ok) {
-  comprobar('Conectividad: MySQL y Supabase devuelven el mismo catálogo', conectividad.datos.coinciden === true);
-} else {
-  console.log(`⚠ ${nombres[secundario]} no disponible (aviso, no fallo): ${conectividad.datos[secundario]?.error ?? 'sin respuesta'}`);
-}
+comprobar('Conectividad: Supabase responde', conectividad.estado === 200 && conectividad.datos.ok === true, JSON.stringify(conectividad.datos).slice(0, 300));
+comprobar('Conectividad: cada perfil entra con su cuenta bison_*',
+  Array.isArray(conectividad.datos.cuentas) && conectividad.datos.cuentas.every(c => c.ok && c.usuario_actual.startsWith(`bison_${c.rol_app}`)));
+comprobar('Conectividad: consulta preparada ($1) sobre v_catalogo', conectividad.datos.filas?.length >= 7);
 
 console.log(fallos ? `\n${fallos} comprobaciones fallaron` : '\nTodas las comprobaciones pasaron');
 process.exit(fallos ? 1 : 0);
