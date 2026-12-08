@@ -1,11 +1,12 @@
 /**
  * Cliente de la API REST de Bison Delivery y conversión de sus filas al esquema de la interfaz.
- * Si index.html se abre con file:// apunta a http://localhost:3000; si lo sirve el backend
- * (npm start en backend/), usa la misma dirección.
+ * Si index.html se abre con file:// o desde GitHub Pages (*.github.io) apunta a
+ * http://localhost:3000; si lo sirve el backend (npm start en backend/), usa la misma dirección.
  * Depende de: configuracion.js, almacenamiento-local.js (leerSesionGuardada)
  */
 
-const URL_API = location.protocol === 'file:' ? 'http://localhost:3000/api' : '/api';
+const SIN_BACKEND_PROPIO = location.protocol === 'file:' || location.hostname.endsWith('github.io');
+const URL_API = SIN_BACKEND_PROPIO ? 'http://localhost:3000/api' : '/api';
 
 /**
  * Llama a la API con el token de la sesión guardada.

@@ -28,6 +28,8 @@ backend/
 frontend/
   index.html, funciones/*.js, estilos/, recursos/
 ENDPOINTS.md           lista de endpoints con ejemplos para la demo
+.github/workflows/
+  pages.yml            publica frontend/ en GitHub Pages
 ```
 
 ## Cómo correrlo
@@ -92,6 +94,14 @@ npm run prueba
 ```
 
 Recorre el flujo completo (login, catálogo, pedido rechazado por stock con ROLLBACK, estados por rol, reseñas, desactivar usuario, reportes y privilegios) y marca cada comprobación con ✓ o ✗. También consulta `/api/conectividad`; si Supabase no responde lo marca como aviso ⚠, no como fallo.
+
+### GitHub Pages
+
+El workflow `.github/workflows/pages.yml` publica solo la carpeta `frontend/` en cada push a `main` que la toque (o a mano desde la pestaña **Actions → Run workflow**).
+
+Configuración, una sola vez: en el repositorio, **Settings → Pages → Build and deployment → Source: GitHub Actions**. Si queda en "Deploy from a branch", GitHub publica la raíz del repo y solo se ve este README.
+
+GitHub Pages solo sirve archivos estáticos, no puede correr el backend ni MySQL. Desde `*.github.io` la app llama a `http://localhost:3000/api`, así que funciona en la máquina donde esté corriendo `npm start`; en otra, la interfaz carga pero avisa que no hay conexión con la API.
 
 ## MySQL y Supabase
 
