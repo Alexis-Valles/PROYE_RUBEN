@@ -43,13 +43,10 @@ function obtenerPool(rolApp) {
     max: 2,                       // 5 roles × 2: dentro del límite del pooler de Supabase
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 30000,
-  });
-  // Las consultas de un cliente de pg se ejecutan en orden: esto corre antes de cualquier otra.
-  pool.on('connect', cliente => {
-    cliente.query(`SET ROLE ${pg.escapeIdentifier(cuenta.rolBd)}`)
-      .catch(error => console.error(`[bd] No se pudo activar ${cuenta.rolBd}:`, error.message));
-    cliente.query(`SET search_path TO ${pg.escapeIdentifier(esquema)}`)
-      .catch(error => console.error(`[bd] No se pudo fijar el esquema ${esquema}:`, error.message));
+    // Se ejecuta en cada conexión física nueva, antes de prestarla. Si SET ROLE
+    // falla, la conexión se descarta: nunca se consulta sin el rol del perfil.
+    onConnect: cliente => cliente.query(
+      `SET ROLE ${pg.escapeIdentifier(cuenta.rolBd)}; SET search_path TO ${pg.escapeIdentifier(esquema)}`),
   });
   // Evita que un error en una conexión inactiva tumbe el proceso.
   pool.on('error', error => console.error('[bd] Conexión de Supabase cerrada:', error.message));
