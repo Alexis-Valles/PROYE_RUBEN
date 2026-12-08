@@ -43,6 +43,7 @@ function crearEstadoAplicacion() {
     usuarios: [],
     reporte: null,
     privilegios: null,
+    conectividad: null,
     sesion: leerSesionGuardada(),
     perfilActual: PERFILES.estudiante,
     disponibilidadRepartidor: true,
@@ -154,6 +155,12 @@ async function cargarUsuarios() {
  */
 async function cargarReporte({ incluirPrivilegios = true } = {}) {
   estadoAplicacion.reporte = await ejecutarApi('/reportes/resumen');
-  if (!esPerfilActual(PERFILES.administrador)) estadoAplicacion.privilegios = null;
-  else if (incluirPrivilegios) estadoAplicacion.privilegios = await ejecutarApi('/diagnostico/privilegios');
+  if (!esPerfilActual(PERFILES.administrador)) {
+    estadoAplicacion.privilegios = null;
+    estadoAplicacion.conectividad = null;
+  } else if (incluirPrivilegios) {
+    estadoAplicacion.privilegios = await ejecutarApi('/diagnostico/privilegios');
+    // La comparación entre motores es informativa: si falla no debe romper los reportes.
+    estadoAplicacion.conectividad = await ejecutarApi('/conectividad').catch(() => null);
+  }
 }

@@ -142,6 +142,63 @@ function representarDetalleDeReportes() {
   );
 
   if (estadoAplicacion.privilegios) contenedor.append(crearTablaDePrivilegios(estadoAplicacion.privilegios));
+  if (estadoAplicacion.conectividad) contenedor.append(crearTarjetaDeConectividad(estadoAplicacion.conectividad));
+}
+
+/** Misma consulta contra MySQL y Supabase (PostgreSQL): versión, usuario, tiempo y catálogo. */
+function crearTarjetaDeConectividad(conectividad) {
+  const tarjeta = document.createElement('section');
+  tarjeta.className = 'tarjeta';
+  const titulo = document.createElement('h2');
+  titulo.textContent = 'Conectividad: MySQL y Supabase';
+  tarjeta.append(titulo);
+
+  const motores = [conectividad.mysql, conectividad.supabase];
+  const columnas = [
+    ['Motor', (m) => m.motor],
+    ['Versión', (m) => (m.version ? String(m.version).split(' ').slice(0, 2).join(' ') : '—')],
+    ['Usuario', (m) => m.usuario ?? '—'],
+    ['Tiempo', (m) => (m.ms === undefined ? '—' : `${m.ms} ms`)],
+    ['Productos', (m) => (m.filas ? m.filas.length : '—')],
+  ];
+  const contenedor = document.createElement('div');
+  contenedor.className = 'tabla-contenedor';
+  const tabla = document.createElement('table');
+  const encabezado = tabla.createTHead().insertRow();
+  columnas.forEach(([texto]) => {
+    const celda = document.createElement('th');
+    celda.textContent = texto;
+    encabezado.append(celda);
+  });
+  const cuerpo = tabla.createTBody();
+  motores.forEach((motor) => {
+    const fila = cuerpo.insertRow();
+    if (motor.ok === false) {
+      fila.insertCell().textContent = 'PostgreSQL (Supabase)';
+      const celdaError = fila.insertCell();
+      celdaError.colSpan = columnas.length - 1;
+      celdaError.textContent = `No disponible: ${motor.error}`;
+      return;
+    }
+    columnas.forEach(([, valor]) => { fila.insertCell().textContent = valor(motor); });
+  });
+  contenedor.append(tabla);
+  tarjeta.append(contenedor);
+
+  motores.filter((motor) => motor.sql).forEach((motor) => {
+    const linea = document.createElement('p');
+    linea.className = 'nota';
+    const codigo = document.createElement('code');
+    codigo.textContent = motor.sql;
+    linea.append(`${motor.motor}: `, codigo);
+    tarjeta.append(linea);
+  });
+
+  const coincidencia = document.createElement('p');
+  coincidencia.className = 'nota';
+  coincidencia.textContent = `Los dos motores devuelven el mismo catálogo: ${conectividad.coinciden ? 'sí' : 'no'}`;
+  tarjeta.append(coincidencia);
+  return tarjeta;
 }
 
 /** Matriz rol × operación probada en vivo contra MySQL (solo administrador). */

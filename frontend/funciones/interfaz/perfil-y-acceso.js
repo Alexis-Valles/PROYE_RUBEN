@@ -35,6 +35,7 @@ function reiniciarDatosDeLaSesion() {
   estadoAplicacion.usuarios = [];
   estadoAplicacion.reporte = null;
   estadoAplicacion.privilegios = null;
+  estadoAplicacion.conectividad = null;
 }
 
 async function iniciarSesion(correo, contrasena) {
