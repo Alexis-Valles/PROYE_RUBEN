@@ -1,5 +1,6 @@
 /**
- * Administración del catálogo (productos y categorías) y de usuarios de prueba.
+ * Administración del catálogo (productos y categorías) y de usuarios, con la API.
+ * Cada cambio se envía a la base de datos y después se vuelve a leer el catálogo.
  * Depende de: utilidades.js, estado-aplicacion.js, interfaz/carrito.js
  */
 
@@ -10,11 +11,21 @@ function representarProductosAdministracion() {
   representarCategoriasAdministracion();
 }
 
-/** Guarda y redibuja las vistas afectadas por un cambio en el catálogo. */
-function finalizarCambioDeCatalogo() {
-  guardarEstadoDeAplicacion();
+/** Vuelve a leer el catálogo y redibuja las vistas afectadas por un cambio. */
+async function finalizarCambioDeCatalogo() {
+  await cargarCatalogo();
   representarProductosAdministracion();
   representarCarrito();
+}
+
+function obtenerTextoDeExistencias(producto) {
+  const existencias = String(producto.existencias);
+  return producto.existencias <= producto.existenciasMinimas ? `${existencias} (bajo)` : existencias;
+}
+
+function obtenerTextoDeDisponibilidad(producto) {
+  if (!producto.marcadoDisponible) return 'Agotado';
+  return producto.existencias > 0 ? 'Disponible' : 'Sin existencias';
 }
 
 function crearFilaDeProducto(producto) {
@@ -22,11 +33,12 @@ function crearFilaDeProducto(producto) {
   asignarTexto(filaProducto, '.celda-nombre', producto.nombre);
   asignarTexto(filaProducto, '.celda-categoria', producto.categoria);
   asignarTexto(filaProducto, '.celda-precio', formatearMoneda(producto.precio));
+  asignarTexto(filaProducto, '.celda-existencias', obtenerTextoDeExistencias(producto));
 
   const botonDisponibilidad = filaProducto.querySelector('[data-alternar-producto]');
-  botonDisponibilidad.textContent = producto.disponible ? 'Disponible' : 'Agotado';
+  botonDisponibilidad.textContent = obtenerTextoDeDisponibilidad(producto);
   botonDisponibilidad.classList.add(producto.disponible ? 'insignia--correcta' : 'insignia--rechazado');
-  botonDisponibilidad.setAttribute('aria-pressed', String(producto.disponible));
+  botonDisponibilidad.setAttribute('aria-pressed', String(producto.marcadoDisponible));
   botonDisponibilidad.setAttribute('aria-label', `Disponibilidad: ${producto.nombre}`);
   botonDisponibilidad.addEventListener('click', () => alternarDisponibilidadDelProducto(producto));
 
@@ -40,25 +52,33 @@ function crearFilaDeProducto(producto) {
   return filaProducto;
 }
 
-function alternarDisponibilidadDelProducto(producto) {
-  producto.disponible = !producto.disponible;
-  if (!producto.disponible) quitarProductoDelCarrito(producto.identificador);
-  finalizarCambioDeCatalogo();
+/** PATCH /productos/:id/disponibilidad: marca o desmarca el producto como disponible. */
+async function alternarDisponibilidadDelProducto(producto) {
+  try {
+    await ejecutarApi(`/productos/${producto.identificador}/disponibilidad`, {
+      metodo: 'PATCH',
+      cuerpo: { disponible: !producto.marcadoDisponible },
+    });
+    await finalizarCambioDeCatalogo();
+  } catch (error) {
+    mostrarErrorApi('No se pudo cambiar la disponibilidad', error);
+  }
 }
 
 function confirmarEliminacionDeProducto(producto) {
-  mostrarAviso(
-    'Eliminar producto',
-    `Se eliminará ${producto.nombre} del catálogo. Los pedidos anteriores conservarán su resumen.`,
-    () => {
+  mostrarAviso('Eliminar producto', `Se eliminará ${producto.nombre} del catálogo.`, async () => {
+    try {
+      await ejecutarApi(`/productos/${producto.identificador}`, { metodo: 'DELETE' });
       const { identificador } = producto;
-      estadoAplicacion.productos = estadoAplicacion.productos.filter((actual) => actual.identificador !== identificador);
       estadoAplicacion.favoritos = estadoAplicacion.favoritos.filter((favorito) => favorito !== identificador);
       quitarProductoDelCarrito(identificador);
-      finalizarCambioDeCatalogo();
+      guardarEstadoDeAplicacion();
+      await finalizarCambioDeCatalogo();
       mostrarNotificacion('Producto eliminado');
-    },
-  );
+    } catch (error) {
+      mostrarErrorApi('No se pudo eliminar', error);
+    }
+  });
 }
 
 /** Abre el formulario vacío (crear) o con los datos del producto indicado (editar). */
@@ -69,50 +89,53 @@ function abrirFormularioProducto(producto = null) {
 
   const selectorCategoria = obtenerElemento('categoria-producto');
   selectorCategoria.replaceChildren(
-    ...estadoAplicacion.categorias.map((categoria) => new Option(categoria, categoria)),
+    ...estadoAplicacion.categorias.map((categoria) => new Option(categoria.nombre, categoria.identificador)),
   );
+  obtenerElemento('preparacion-producto').value = MINUTOS_PREPARACION_INICIALES;
+  obtenerElemento('existencias-producto').value = EXISTENCIAS_INICIALES;
 
   if (producto) {
     obtenerElemento('nombre-producto').value = producto.nombre;
     obtenerElemento('descripcion-producto').value = producto.descripcion;
     obtenerElemento('precio-producto').value = producto.precio;
-    obtenerElemento('categoria-producto').value = producto.categoria;
-    obtenerElemento('preparacion-producto').value = producto.preparacion;
-    obtenerElemento('disponibilidad-producto').checked = producto.disponible;
+    obtenerElemento('categoria-producto').value = String(producto.idCategoria);
+    obtenerElemento('preparacion-producto').value = producto.minutos;
+    obtenerElemento('existencias-producto').value = producto.existencias;
+    obtenerElemento('disponibilidad-producto').checked = producto.marcadoDisponible;
   }
   abrirDialogo('dialogo-editar-producto');
 }
 
-function manejarEnvioDelFormularioProducto(eventoFormulario) {
+/** POST o PUT de /productos: la base de datos valida precio, existencias y categoría. */
+async function manejarEnvioDelFormularioProducto(eventoFormulario) {
   eventoFormulario.preventDefault();
-  const nombre = obtenerElemento('nombre-producto').value.trim();
-  const descripcion = obtenerElemento('descripcion-producto').value.trim();
-  const preparacion = obtenerElemento('preparacion-producto').value.trim();
-  if (!nombre || !descripcion || !preparacion) {
+  const datosProducto = {
+    nombre: obtenerElemento('nombre-producto').value.trim(),
+    descripcion: obtenerElemento('descripcion-producto').value.trim(),
+    precio: Number(obtenerElemento('precio-producto').value),
+    id_categoria: Number(obtenerElemento('categoria-producto').value),
+    minutos_preparacion: Number(obtenerElemento('preparacion-producto').value),
+    existencias: Number(obtenerElemento('existencias-producto').value),
+    disponible: obtenerElemento('disponibilidad-producto').checked,
+  };
+  if (!datosProducto.nombre || !datosProducto.descripcion) {
     mostrarNotificacion('Completa los campos con texto válido.');
     return;
   }
 
   const { identificadorProductoEnEdicion } = estadoInterfaz;
-  const productoAnterior = buscarProducto(identificadorProductoEnEdicion);
-  const productoGuardado = {
-    identificador: identificadorProductoEnEdicion ?? Date.now(),
-    nombre,
-    descripcion,
-    precio: Number(obtenerElemento('precio-producto').value),
-    categoria: obtenerElemento('categoria-producto').value,
-    preparacion,
-    disponible: obtenerElemento('disponibilidad-producto').checked,
-    imagen: productoAnterior?.imagen || IMAGEN_PRODUCTO_SIN_IMAGEN,
-  };
-
-  if (productoAnterior) Object.assign(productoAnterior, productoGuardado);
-  else estadoAplicacion.productos.push(productoGuardado);
-  if (!productoGuardado.disponible) quitarProductoDelCarrito(productoGuardado.identificador);
-
-  cerrarDialogoActual();
-  finalizarCambioDeCatalogo();
-  mostrarNotificacion('Producto guardado');
+  try {
+    if (identificadorProductoEnEdicion) {
+      await ejecutarApi(`/productos/${identificadorProductoEnEdicion}`, { metodo: 'PUT', cuerpo: datosProducto });
+    } else {
+      await ejecutarApi('/productos', { metodo: 'POST', cuerpo: datosProducto });
+    }
+    cerrarDialogoActual();
+    await finalizarCambioDeCatalogo();
+    mostrarNotificacion('Producto guardado en la BD');
+  } catch (error) {
+    mostrarErrorApi('No se pudo guardar el producto', error);
+  }
 }
 
 /* ---------- Categorías ---------- */
@@ -125,39 +148,37 @@ function representarCategoriasAdministracion() {
 
 function crearBotonEliminarCategoria(categoria) {
   const botonCategoria = clonarPlantilla('plantilla-categoria-administracion');
-  botonCategoria.textContent = `${categoria} · Eliminar`;
+  botonCategoria.textContent = `${categoria.nombre} · Eliminar`;
   botonCategoria.addEventListener('click', () => confirmarEliminacionDeCategoria(categoria));
   return botonCategoria;
 }
 
 function confirmarEliminacionDeCategoria(categoria) {
-  const categoriaEnUso = estadoAplicacion.productos.some((producto) => producto.categoria === categoria);
-  if (categoriaEnUso) {
-    mostrarNotificacion('Categoría en uso. Reasigna o elimina sus productos antes de eliminarla.');
-    return;
-  }
-  mostrarAviso('Eliminar categoría', `Se eliminará la categoría ${categoria}.`, () => {
-    estadoAplicacion.categorias = estadoAplicacion.categorias.filter((nombre) => nombre !== categoria);
-    guardarEstadoDeAplicacion();
-    representarCategoriasAdministracion();
+  mostrarAviso('Eliminar categoría', `Se eliminará la categoría ${categoria.nombre}.`, async () => {
+    try {
+      await ejecutarApi(`/categorias/${categoria.identificador}`, { metodo: 'DELETE' });
+      await cargarCatalogo();
+      representarCategoriasAdministracion();
+      mostrarNotificacion('Categoría eliminada');
+    } catch (error) {
+      mostrarErrorApi('No se pudo eliminar la categoría', error);
+    }
   });
 }
 
-function manejarEnvioDelFormularioCategoria(eventoFormulario) {
+async function manejarEnvioDelFormularioCategoria(eventoFormulario) {
   eventoFormulario.preventDefault();
   const nombreCategoria = obtenerElemento('nombre-categoria').value.trim();
-  const yaExiste = estadoAplicacion.categorias.some(
-    (categoria) => categoria.toLowerCase() === nombreCategoria.toLowerCase(),
-  );
-  if (!nombreCategoria || yaExiste) {
-    mostrarNotificacion('Nombre vacío o categoría existente.');
-    return;
+  if (!nombreCategoria) return;
+  try {
+    await ejecutarApi('/categorias', { metodo: 'POST', cuerpo: { nombre: nombreCategoria } });
+    obtenerElemento('formulario-categoria').reset();
+    await cargarCatalogo();
+    representarCategoriasAdministracion();
+    mostrarNotificacion('Categoría agregada');
+  } catch (error) {
+    mostrarErrorApi('No se pudo agregar la categoría', error);
   }
-  estadoAplicacion.categorias.push(nombreCategoria);
-  guardarEstadoDeAplicacion();
-  obtenerElemento('formulario-categoria').reset();
-  representarCategoriasAdministracion();
-  mostrarNotificacion('Categoría agregada');
 }
 
 /* ---------- Usuarios ---------- */
@@ -181,12 +202,23 @@ function crearFilaDeUsuario(usuario) {
   botonEstado.textContent = usuario.activo ? 'Desactivar' : 'Activar';
   // Evita que la persona desactive su propia cuenta en uso.
   botonEstado.disabled = usuario.identificador === obtenerUsuarioActual().identificador;
-  botonEstado.addEventListener('click', () => {
-    usuario.activo = !usuario.activo;
-    guardarEstadoDeAplicacion();
-    representarUsuarios();
-  });
+  botonEstado.addEventListener('click', () => alternarActivacionDelUsuario(usuario));
   return filaUsuario;
+}
+
+/** PATCH /usuarios/:id/activo: un usuario desactivado ya no puede iniciar sesión. */
+async function alternarActivacionDelUsuario(usuario) {
+  try {
+    await ejecutarApi(`/usuarios/${usuario.identificador}/activo`, {
+      metodo: 'PATCH',
+      cuerpo: { activo: !usuario.activo },
+    });
+    await cargarUsuarios();
+    representarUsuarios();
+    mostrarNotificacion(usuario.activo ? 'Usuario desactivado: ya no puede iniciar sesión' : 'Usuario activado');
+  } catch (error) {
+    mostrarErrorApi('No se pudo actualizar el usuario', error);
+  }
 }
 
 function abrirFormularioUsuario() {
@@ -195,27 +227,26 @@ function abrirFormularioUsuario() {
   abrirDialogo('dialogo-usuario');
 }
 
-function manejarEnvioDelFormularioUsuario(eventoFormulario) {
+/** POST /usuarios (solo administrador): crea la cuenta con el rol y la contraseña indicados. */
+async function manejarEnvioDelFormularioUsuario(eventoFormulario) {
   eventoFormulario.preventDefault();
-  const nombre = obtenerElemento('nombre-usuario').value.trim();
-  const correo = obtenerElemento('correo-usuario').value.trim().toLowerCase();
-  const correoExistente = estadoAplicacion.usuarios.some((usuario) => usuario.correo === correo);
-  if (!nombre || correoExistente) {
-    obtenerElemento('error-usuario').textContent = 'Nombre vacío o correo existente.';
-    return;
+  try {
+    await ejecutarApi('/usuarios', {
+      metodo: 'POST',
+      cuerpo: {
+        nombre: obtenerElemento('nombre-usuario').value.trim(),
+        correo: obtenerElemento('correo-usuario').value.trim().toLowerCase(),
+        rol: ROL_POR_PERFIL[obtenerElemento('perfil-usuario').value],
+        contrasena: obtenerElemento('contrasena-usuario').value,
+      },
+    });
+    cerrarDialogoActual();
+    await cargarUsuarios();
+    representarUsuarios();
+    mostrarNotificacion('Usuario creado en la BD');
+  } catch (error) {
+    obtenerElemento('error-usuario').textContent = error.message;
   }
-
-  estadoAplicacion.usuarios.push({
-    identificador: `usuario-${Date.now()}`,
-    nombre,
-    correo,
-    perfil: obtenerElemento('perfil-usuario').value,
-    activo: true,
-  });
-  guardarEstadoDeAplicacion();
-  cerrarDialogoActual();
-  representarUsuarios();
-  mostrarNotificacion('Usuario de prueba creado');
 }
 
 function registrarEventosDeAdministracion() {

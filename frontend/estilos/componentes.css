@@ -350,6 +350,11 @@ dialog .boton--ancho {
   margin-top: 16px;
 }
 
+/* Los avisos de la API traen varias líneas (historial, notificaciones, errores) */
+#contenido-aviso {
+  white-space: pre-line;
+}
+
 /* ---------- Notificación temporal ---------- */
 
 .notificacion {

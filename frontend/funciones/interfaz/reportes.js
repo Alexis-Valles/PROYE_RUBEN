@@ -1,74 +1,181 @@
 /**
- * Indicadores del panel y reportes, incluida la exportación CSV local.
- * Depende de: utilidades.js, estado-aplicacion.js, logica/pedidos.js
+ * Indicadores del panel, reportes de la base de datos, tabla de privilegios y exportación CSV.
+ * Todo se calcula en MySQL (vistas v_reporte_*); aquí solo se dibuja lo que devuelve la API.
+ * Depende de: utilidades.js, estado-aplicacion.js
  */
 
 const NOMBRE_ARCHIVO_REPORTE = 'bison-reporte-pedidos.csv';
+const INDICADORES_VACIOS = { pedidos: 0, activos: 0, entregados: 0, ventas: 0 };
 
 function representarIndicadores() {
-  const indicadoresPedidos = calcularIndicadoresDePedidos(estadoAplicacion.pedidos);
+  const reporte = estadoAplicacion.reporte;
+  const indicadores = reporte?.indicadores || INDICADORES_VACIOS;
   document.querySelectorAll('[data-indicador]').forEach((elementoIndicador) => {
     const nombreIndicador = elementoIndicador.dataset.indicador;
-    const valor = indicadoresPedidos[nombreIndicador];
+    const valor = indicadores[nombreIndicador];
     elementoIndicador.textContent = nombreIndicador === 'ventas' ? formatearMoneda(valor) : valor;
   });
-  representarReportePorEstado();
+  representarReportePorEstado(reporte?.estados || [], indicadores.pedidos);
+  if (estadoInterfaz.vistaActual === 'reportes') representarDetalleDeReportes();
 }
 
 /** Barra por cada estado con la proporción de pedidos que se encuentran en él. */
-function representarReportePorEstado() {
-  const totalPedidos = estadoAplicacion.pedidos.length;
-  const lineas = Object.entries(ESTADOS_PEDIDO).map(([codigoEstado, etiquetaEstado]) => {
-    const cantidadPedidos = estadoAplicacion.pedidos.filter((pedido) => pedido.estado === codigoEstado).length;
+function representarReportePorEstado(filasEstado, totalPedidos) {
+  const lineas = filasEstado.map((filaEstado) => {
     const lineaReporte = clonarPlantilla('plantilla-estado-reporte');
     const medidor = lineaReporte.querySelector('meter');
-    asignarTexto(lineaReporte, 'span', etiquetaEstado);
-    asignarTexto(lineaReporte, 'strong', cantidadPedidos);
+    asignarTexto(lineaReporte, 'span', filaEstado.descripcion);
+    asignarTexto(lineaReporte, 'strong', filaEstado.pedidos);
     medidor.max = Math.max(1, totalPedidos);
-    medidor.value = cantidadPedidos;
-    medidor.setAttribute('aria-label', `${etiquetaEstado}: ${cantidadPedidos} de ${totalPedidos} pedidos`);
+    medidor.value = filaEstado.pedidos;
+    medidor.setAttribute(
+      'aria-label',
+      `${filaEstado.descripcion}: ${filaEstado.pedidos} de ${totalPedidos} pedidos`,
+    );
     return lineaReporte;
   });
   obtenerElemento('reporte-estados').replaceChildren(...lineas);
 }
 
-/* ---------- CSV ---------- */
+/* ---------- Tablas de reporte ---------- */
 
 /**
- * Escapa una celda para CSV. Antepone un apóstrofo a los valores que empiezan
- * por = + - @ para evitar la inyección de fórmulas al abrirlo en una hoja de cálculo.
+ * Construye una tarjeta con tabla a partir de filas de una vista de reporte.
+ * @param {string} tituloTabla
+ * @param {Array<[string, string, Function?]>} columnas [clave de la fila, encabezado, formato opcional]
+ * @param {object[]} filas
+ * @param {string} textoVacio Mensaje cuando no hay filas.
  */
-function convertirCeldaCsv(contenidoCelda) {
-  const textoCelda = String(contenidoCelda ?? '');
-  const textoSeguro = /^[=+\-@\t\r]/.test(textoCelda) ? `'${textoCelda}` : textoCelda;
-  return `"${textoSeguro.replace(/"/g, '""')}"`;
+function crearTablaDeReporte(tituloTabla, columnas, filas, textoVacio = 'Sin datos') {
+  const tarjeta = document.createElement('section');
+  tarjeta.className = 'tarjeta';
+  const titulo = document.createElement('h2');
+  titulo.textContent = tituloTabla;
+  tarjeta.append(titulo);
+
+  if (!filas.length) {
+    const nota = document.createElement('p');
+    nota.className = 'nota';
+    nota.textContent = textoVacio;
+    tarjeta.append(nota);
+    return tarjeta;
+  }
+
+  const contenedor = document.createElement('div');
+  contenedor.className = 'tabla-contenedor';
+  const tabla = document.createElement('table');
+  const encabezado = tabla.createTHead().insertRow();
+  columnas.forEach(([, textoColumna]) => {
+    const celda = document.createElement('th');
+    celda.textContent = textoColumna;
+    encabezado.append(celda);
+  });
+  const cuerpo = tabla.createTBody();
+  filas.forEach((fila) => {
+    const filaTabla = cuerpo.insertRow();
+    columnas.forEach(([clave, , formato]) => {
+      filaTabla.insertCell().textContent = formato ? formato(fila[clave], fila) : (fila[clave] ?? '—');
+    });
+  });
+  contenedor.append(tabla);
+  tarjeta.append(contenedor);
+  return tarjeta;
 }
 
-function generarContenidoCsv() {
-  const encabezados = ['Pedido', 'Estudiante', 'Modalidad', 'Total MXN', 'Estado', 'Fecha'];
-  const filas = estadoAplicacion.pedidos.map((pedido) => [
-    pedido.identificador,
-    pedido.nombreEstudiante,
-    pedido.modalidad,
-    pedido.total,
-    describirEstadoDelPedido(pedido),
-    pedido.fecha || 'No disponible',
-  ]);
-  const lineas = [encabezados, ...filas].map((fila) => fila.map(convertirCeldaCsv).join(','));
-  // El BOM (﻿) hace que Excel reconozca la codificación UTF-8.
-  return '﻿' + lineas.join('\r\n');
+/** Formatea una fecha 'AAAA-MM-DD' (sin hora) de las vistas de reporte. */
+function formatearFechaDeReporte(fecha) {
+  if (!fecha) return '—';
+  return new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium' }).format(new Date(`${fecha}T12:00:00`));
 }
 
-/** Descarga el CSV generado en el navegador; no se envía información a ningún servidor. */
-function descargarReporteDePedidos() {
-  const archivoReporte = new Blob([generarContenidoCsv()], { type: 'text/csv;charset=utf-8' });
-  const direccionArchivo = URL.createObjectURL(archivoReporte);
-  const enlaceDescarga = document.createElement('a');
-  enlaceDescarga.href = direccionArchivo;
-  enlaceDescarga.download = NOMBRE_ARCHIVO_REPORTE;
-  enlaceDescarga.click();
-  window.setTimeout(() => URL.revokeObjectURL(direccionArchivo), 1000);
-  mostrarNotificacion('Reporte CSV generado');
+/** Tablas de la vista «Reportes»: una por cada vista o consulta de la base de datos. */
+function representarDetalleDeReportes() {
+  const contenedor = obtenerElemento('reportes-detalle');
+  contenedor.replaceChildren();
+  const reporte = estadoAplicacion.reporte;
+  if (!reporte) return;
+
+  const moneda = (valor) => formatearMoneda(valor || 0);
+  contenedor.append(
+    crearTablaDeReporte(
+      'Ventas por producto (v_reporte_ventas_producto)',
+      [['producto', 'Producto'], ['categoria', 'Categoría'], ['unidades', 'Unidades'], ['ingresos', 'Ingresos', moneda]],
+      reporte.ventasProducto,
+    ),
+    crearTablaDeReporte(
+      'Ventas por día (v_reporte_ventas_diarias)',
+      [
+        ['fecha', 'Fecha', formatearFechaDeReporte],
+        ['pedidos', 'Pedidos'],
+        ['ventas', 'Ventas', moneda],
+        ['ticket_promedio', 'Ticket promedio', moneda],
+      ],
+      reporte.ventasDiarias,
+    ),
+    crearTablaDeReporte(
+      'Repartidores (v_reporte_repartidores)',
+      [
+        ['repartidor', 'Repartidor'],
+        ['tipo_vehiculo', 'Vehículo'],
+        ['entregas_completadas', 'Entregas'],
+        ['calificacion_promedio', 'Calificación', (valor) => (valor ? `${valor} / 5` : '—')],
+      ],
+      reporte.repartidores,
+    ),
+    crearTablaDeReporte(
+      'Inventario bajo (v_inventario_bajo)',
+      [['nombre', 'Producto'], ['existencias', 'Existencias'], ['existencias_minimas', 'Mínimo']],
+      reporte.inventarioBajo,
+      'Ningún producto bajo el mínimo',
+    ),
+    crearTablaDeReporte(
+      'Productos sin ventas (subconsulta NOT EXISTS)',
+      [['nombre', 'Producto'], ['categoria', 'Categoría'], ['precio', 'Precio', moneda]],
+      reporte.productosSinVentas,
+      'Todos los productos tienen ventas',
+    ),
+    crearTablaDeReporte(
+      'Estudiantes sobre el gasto promedio (subconsulta en HAVING)',
+      [['estudiante', 'Estudiante'], ['numero_control', 'No. control'], ['pedidos', 'Pedidos'], ['gastado', 'Gastado', moneda]],
+      reporte.estudiantesSobrePromedio,
+    ),
+  );
+
+  if (estadoAplicacion.privilegios) contenedor.append(crearTablaDePrivilegios(estadoAplicacion.privilegios));
+}
+
+/** Matriz rol × operación probada en vivo contra MySQL (solo administrador). */
+function crearTablaDePrivilegios(privilegios) {
+  const columnas = [
+    ['rol', 'Cuenta / rol de BD'],
+    ...privilegios.pruebas.map((prueba) => [prueba.clave, prueba.descripcion]),
+  ];
+  const filas = privilegios.roles.map((rol) => {
+    const fila = { rol: `${rol.cuenta} · ${rol.rol_bd}` };
+    privilegios.pruebas.forEach((prueba) => {
+      fila[prueba.clave] = rol.pruebas[prueba.clave].permitido ? 'Permitido' : 'Denegado';
+    });
+    return fila;
+  });
+  return crearTablaDeReporte('Privilegios por rol, probados en vivo contra MySQL', columnas, filas);
+}
+
+/* ---------- CSV ---------- */
+
+/** Descarga el CSV que genera la API desde la vista v_pedidos_detalle. */
+async function descargarReporteDePedidos() {
+  try {
+    const archivoReporte = await ejecutarApi('/reportes/pedidos.csv', { comoArchivo: true });
+    const direccionArchivo = URL.createObjectURL(archivoReporte);
+    const enlaceDescarga = document.createElement('a');
+    enlaceDescarga.href = direccionArchivo;
+    enlaceDescarga.download = NOMBRE_ARCHIVO_REPORTE;
+    enlaceDescarga.click();
+    window.setTimeout(() => URL.revokeObjectURL(direccionArchivo), 1000);
+    mostrarNotificacion('Reporte CSV generado desde v_pedidos_detalle');
+  } catch (error) {
+    mostrarErrorApi('No se pudo generar el CSV', error);
+  }
 }
 
 function registrarEventosDeReportes() {

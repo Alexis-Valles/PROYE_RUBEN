@@ -1,33 +1,103 @@
 /**
- * Perfil del usuario y acceso institucional simulado (registro, verificación e inicio de sesión).
- * No hay autenticación real ni se guardan contraseñas.
- * Depende de: utilidades.js, estado-aplicacion.js, navegacion.js
+ * Sesión, perfil del usuario, acceso institucional (inicio de sesión y registro) y notificaciones.
+ * La autenticación la hace la API: la contraseña se guarda como hash en la base de datos y la
+ * sesión es un token que se conserva en el navegador.
+ * Depende de: utilidades.js, estado-aplicacion.js, api.js, navegacion.js
  */
+
+/* ---------- Sesión ---------- */
+
+/** Guarda la sesión recibida de la API, carga lo propio del rol y abre la vista inicial del perfil. */
+async function establecerSesion({ token, usuario }) {
+  estadoAplicacion.sesion = { token, usuario };
+  guardarSesion(estadoAplicacion.sesion);
+  estadoAplicacion.perfilActual = PERFIL_POR_ROL[usuario.rol] || PERFILES.estudiante;
+  reiniciarDatosDeLaSesion();
+  estadoInterfaz.pedidoRelacionadoConChat = null;
+  if (usuario.rol === ROL_POR_PERFIL[PERFILES.repartidor]) {
+    const disponibilidad = await ejecutarApi('/repartidor/disponibilidad').catch(() => ({ disponible: true }));
+    estadoAplicacion.disponibilidadRepartidor = disponibilidad.disponible;
+  }
+  navegarAVista(obtenerVistaInicialDelPerfil());
+}
+
+function cerrarSesionLocal() {
+  estadoAplicacion.sesion = null;
+  guardarSesion(null);
+  estadoAplicacion.perfilActual = PERFILES.estudiante;
+  reiniciarDatosDeLaSesion();
+  navegarAVista('catalogo');
+}
+
+/** Descarta los datos que dependen de quién tiene la sesión. */
+function reiniciarDatosDeLaSesion() {
+  estadoAplicacion.pedidos = [];
+  estadoAplicacion.usuarios = [];
+  estadoAplicacion.reporte = null;
+  estadoAplicacion.privilegios = null;
+}
+
+async function iniciarSesion(correo, contrasena) {
+  const datosSesion = await llamarApi('/auth/login', { metodo: 'POST', cuerpo: { correo, contrasena } });
+  await establecerSesion(datosSesion);
+  mostrarNotificacion(`Sesión iniciada: ${datosSesion.usuario.nombre} (${PERFIL_POR_ROL[datosSesion.usuario.rol]})`);
+}
+
+/**
+ * Al arrancar, comprueba con la API que la sesión guardada siga vigente.
+ * Si el servidor responde 401 la descarta; si no hay conexión la conserva.
+ */
+async function restaurarSesionGuardada() {
+  if (!estadoAplicacion.sesion) return;
+  try {
+    const { usuario } = await llamarApi('/auth/yo');
+    estadoAplicacion.sesion.usuario = usuario;
+    guardarSesion(estadoAplicacion.sesion);
+    estadoAplicacion.perfilActual = PERFIL_POR_ROL[usuario.rol] || PERFILES.estudiante;
+    if (usuario.rol === ROL_POR_PERFIL[PERFILES.repartidor]) {
+      estadoAplicacion.disponibilidadRepartidor = (await llamarApi('/repartidor/disponibilidad')).disponible;
+    }
+  } catch (error) {
+    if (error.estado === 401) {
+      estadoAplicacion.sesion = null;
+      guardarSesion(null);
+      estadoAplicacion.perfilActual = PERFILES.estudiante;
+    }
+  }
+}
 
 /* ---------- Perfil ---------- */
 
 function representarPerfil() {
+  const { sesion } = estadoAplicacion;
   obtenerElemento('nombre-estudiante').value = obtenerUsuarioActual().nombre;
-  obtenerElemento('estado-sesion').textContent = estadoAplicacion.sesionSimulada
-    ? 'Sesión simulada en este navegador.'
-    : 'Perfil de demostración · sin sesión real.';
+  obtenerElemento('nombre-estudiante').disabled = !sesion;
+  obtenerElemento('estado-sesion').textContent = sesion
+    ? `Sesión: ${sesion.usuario.correo} · ${estadoAplicacion.perfilActual}. ` +
+      `La API usa la cuenta de BD bison_${sesion.usuario.rol} con el rol rol_${sesion.usuario.rol}.`
+    : 'Sin sesión. Usa «Acceso institucional» o el acceso rápido del menú.';
+  obtenerElemento('cerrar-sesion').hidden = !sesion;
 }
 
-function manejarEnvioDelFormularioPerfil(eventoFormulario) {
+/** PATCH /auth/yo: guarda el nombre del usuario en la base de datos. */
+async function manejarEnvioDelFormularioPerfil(eventoFormulario) {
   eventoFormulario.preventDefault();
   const nombre = obtenerElemento('nombre-estudiante').value.trim();
-  if (!nombre) return;
-  obtenerUsuarioActual().nombre = nombre;
-  guardarEstadoDeAplicacion();
-  representarNavegacion();
-  mostrarNotificacion('Perfil guardado');
+  if (!nombre || !estadoAplicacion.sesion) return;
+  try {
+    const { usuario } = await ejecutarApi('/auth/yo', { metodo: 'PATCH', cuerpo: { nombre } });
+    estadoAplicacion.sesion.usuario = usuario;
+    guardarSesion(estadoAplicacion.sesion);
+    representarNavegacion();
+    mostrarNotificacion('Perfil guardado');
+  } catch (error) {
+    mostrarErrorApi('No se pudo guardar el perfil', error);
+  }
 }
 
-function cerrarSesionSimulada() {
-  estadoAplicacion.sesionSimulada = false;
-  guardarEstadoDeAplicacion();
-  representarPantallaActual();
-  mostrarNotificacion('Sesión simulada cerrada');
+function cerrarSesion() {
+  cerrarSesionLocal();
+  mostrarNotificacion('Sesión cerrada');
 }
 
 /* ---------- Acceso institucional ---------- */
@@ -36,12 +106,13 @@ const OPERACIONES_ACCESO = {
   inicio: 'inicio',
   registro: 'registro',
   recuperacion: 'recuperacion',
-  verificacion: 'verificacion',
 };
 
-function abrirFormularioDeAcceso() {
+/** Abre el formulario de acceso; `mensaje` opcional explica por qué se pidió iniciar sesión. */
+function abrirFormularioDeAcceso(mensaje = '') {
   obtenerElemento('formulario-acceso').reset();
   actualizarFormularioDeAcceso();
+  mostrarErrorDeAcceso(mensaje);
   abrirDialogo('dialogo-acceso');
 }
 
@@ -49,19 +120,16 @@ function abrirFormularioDeAcceso() {
 function actualizarFormularioDeAcceso() {
   const operacion = obtenerElemento('operacion-acceso').value;
   const esRegistro = operacion === OPERACIONES_ACCESO.registro;
-  const esVerificacion = operacion === OPERACIONES_ACCESO.verificacion;
   const requiereContrasena = [OPERACIONES_ACCESO.inicio, OPERACIONES_ACCESO.registro].includes(operacion);
 
   obtenerElemento('etiqueta-nombre-registro').hidden = !esRegistro;
   obtenerElemento('nombre-registro').required = esRegistro;
   obtenerElemento('etiqueta-contrasena').hidden = !requiereContrasena;
   obtenerElemento('contrasena-acceso').required = requiereContrasena;
-  obtenerElemento('etiqueta-codigo').hidden = !esVerificacion;
-  obtenerElemento('codigo-verificacion').required = esVerificacion;
   obtenerElemento('error-acceso').textContent = '';
 }
 
-/** Valida únicamente que el correo pertenezca al dominio institucional de demostración. */
+/** Valida que el correo pertenezca al dominio institucional (la API vuelve a validarlo). */
 function validarCorreoInstitucional(correo) {
   const [usuario, dominio, ...resto] = correo.toLowerCase().split('@');
   return resto.length === 0 && Boolean(usuario) && dominio === DOMINIO_INSTITUCIONAL_DEMOSTRACION;
@@ -71,94 +139,74 @@ function mostrarErrorDeAcceso(mensaje) {
   obtenerElemento('error-acceso').textContent = mensaje;
 }
 
-function manejarEnvioDelFormularioDeAcceso(eventoFormulario) {
+async function manejarEnvioDelFormularioDeAcceso(eventoFormulario) {
   eventoFormulario.preventDefault();
   const correo = obtenerElemento('correo-institucional').value.trim().toLowerCase();
+  const contrasena = obtenerElemento('contrasena-acceso').value;
   const operacion = obtenerElemento('operacion-acceso').value;
 
   if (!validarCorreoInstitucional(correo)) {
-    mostrarErrorDeAcceso('Correo institucional no válido para el dominio de demostración.');
+    mostrarErrorDeAcceso(`Usa tu correo @${DOMINIO_INSTITUCIONAL_DEMOSTRACION}.`);
+    return;
+  }
+  if (operacion === OPERACIONES_ACCESO.recuperacion) {
+    mostrarAviso(
+      'Recuperar contraseña',
+      'Pide al administrador que restablezca tu contraseña. No se envían correos desde el prototipo.',
+    );
     return;
   }
 
-  const usuarioRegistrado = estadoAplicacion.usuarios.find((usuario) => usuario.correo === correo);
-  if (usuarioRegistrado && !usuarioRegistrado.activo) {
-    mostrarErrorDeAcceso('Cuenta de prueba desactivada.');
-    return;
-  }
-
-  switch (operacion) {
-    case OPERACIONES_ACCESO.recuperacion:
-      mostrarAviso(
-        'Recuperación simulada',
-        'No se envió un correo ni se modificó una contraseña. El prototipo no almacena credenciales.',
-      );
-      return;
-    case OPERACIONES_ACCESO.registro:
-      registrarEstudiante(correo, usuarioRegistrado);
-      return;
-    default:
-      iniciarSesionSimulada(operacion, usuarioRegistrado);
+  try {
+    if (operacion === OPERACIONES_ACCESO.registro) await registrarEstudiante(correo, contrasena);
+    else await iniciarSesion(correo, contrasena);
+    obtenerElemento('contrasena-acceso').value = '';
+    cerrarDialogoActual();
+  } catch (error) {
+    mostrarErrorDeAcceso(error.message);
   }
 }
 
-/** Crea una cuenta local de estudiante pendiente de verificación. */
-function registrarEstudiante(correo, usuarioRegistrado) {
-  if (usuarioRegistrado) {
-    mostrarErrorDeAcceso('Correo ya registrado en este navegador.');
-    return;
-  }
-  const nombre = obtenerElemento('nombre-registro').value.trim();
-  if (!nombre) {
-    mostrarErrorDeAcceso('Nombre requerido.');
-    return;
-  }
-
-  estadoAplicacion.usuarios.push({
-    identificador: `estudiante-${Date.now()}`,
-    nombre,
-    correo,
-    perfil: PERFILES.estudiante,
-    activo: true,
-    verificado: false,
+/** POST /auth/registro: crea la cuenta de estudiante (usuario + estudiante en una transacción) y abre sesión. */
+async function registrarEstudiante(correo, contrasena) {
+  const datosSesion = await llamarApi('/auth/registro', {
+    metodo: 'POST',
+    cuerpo: { nombre: obtenerElemento('nombre-registro').value.trim(), correo, contrasena },
   });
-  guardarEstadoDeAplicacion();
-  obtenerElemento('operacion-acceso').value = OPERACIONES_ACCESO.verificacion;
-  actualizarFormularioDeAcceso();
-  mostrarNotificacion('Registro local creado · verificación de prueba pendiente');
+  await establecerSesion(datosSesion);
+  mostrarNotificacion('Cuenta de estudiante creada en la BD');
 }
 
-/** Inicia sesión (o verifica el correo y luego inicia sesión) con una cuenta local. */
-function iniciarSesionSimulada(operacion, usuarioRegistrado) {
-  if (!usuarioRegistrado) {
-    mostrarErrorDeAcceso('Cuenta no registrada en este navegador.');
+/* ---------- Notificaciones ---------- */
+
+/** Lista las notificaciones que generan los triggers de la BD y las marca como leídas. */
+async function mostrarNotificacionesDelUsuario() {
+  if (!estadoAplicacion.sesion) {
+    mostrarAviso('Sin sesión', 'Inicia sesión para ver tus notificaciones.');
     return;
   }
-
-  if (operacion === OPERACIONES_ACCESO.verificacion) {
-    if (obtenerElemento('codigo-verificacion').value !== CODIGO_VERIFICACION_DEMOSTRACION) {
-      mostrarErrorDeAcceso('Código de prueba incorrecto.');
-      return;
+  try {
+    const notificaciones = await ejecutarApi('/notificaciones');
+    const lineas = notificaciones.map((notificacion) => {
+      const marcaNoLeida = notificacion.leida ? '' : '● ';
+      const fecha = FORMATO_FECHA.format(new Date(fechaDesdeBd(notificacion.fecha_creacion)));
+      return `${marcaNoLeida}${fecha} · ${notificacion.mensaje}`;
+    });
+    mostrarAviso(
+      'Notificaciones',
+      lineas.length ? `${lineas.join('\n')}\n\nGeneradas por triggers de la BD.` : 'Sin notificaciones.',
+    );
+    if (notificaciones.some((notificacion) => !notificacion.leida)) {
+      await ejecutarApi('/notificaciones/leidas', { metodo: 'PATCH' });
     }
-    usuarioRegistrado.verificado = true;
-  } else if (usuarioRegistrado.verificado === false) {
-    mostrarErrorDeAcceso('Verificación de correo pendiente. Selecciona Verificar correo.');
-    return;
+  } catch (error) {
+    mostrarErrorApi('No se pudieron leer las notificaciones', error);
   }
-
-  estadoAplicacion.identificadorUsuario = usuarioRegistrado.identificador;
-  estadoAplicacion.perfilActual = usuarioRegistrado.perfil;
-  estadoAplicacion.sesionSimulada = true;
-  guardarEstadoDeAplicacion();
-  obtenerElemento('contrasena-acceso').value = '';
-  cerrarDialogoActual();
-  navegarAVista('perfil');
-  mostrarNotificacion('Sesión simulada iniciada');
 }
 
 function registrarEventosDePerfilYAcceso() {
   obtenerElemento('formulario-perfil').addEventListener('submit', manejarEnvioDelFormularioPerfil);
-  obtenerElemento('cerrar-sesion').addEventListener('click', cerrarSesionSimulada);
+  obtenerElemento('cerrar-sesion').addEventListener('click', cerrarSesion);
   obtenerElemento('formulario-acceso').addEventListener('submit', manejarEnvioDelFormularioDeAcceso);
   obtenerElemento('operacion-acceso').addEventListener('change', actualizarFormularioDeAcceso);
 }

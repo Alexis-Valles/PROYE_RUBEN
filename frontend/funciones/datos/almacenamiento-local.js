@@ -1,14 +1,15 @@
 /**
- * Persistencia del prototipo en el localStorage de este navegador.
- * No hay sincronización entre dispositivos ni servidor.
+ * Persistencia en el localStorage de este navegador.
+ * Solo se guardan las preferencias de la interfaz (carrito, favoritos, chat simulado,
+ * modalidad y punto de entrega) y la sesión (token). Los datos de negocio viven en la base de datos.
  * Depende de: configuracion.js, datos-iniciales.js
  */
 
-const CLAVE_ALMACENAMIENTO_APLICACION = 'bison-aplicacion-local-v1';
-const CLAVE_PEDIDOS_VERSION_ANTERIOR = 'bison-orders';
+const CLAVE_ALMACENAMIENTO_APLICACION = 'bison-preferencias-v2';
+const CLAVE_SESION = 'bison-sesion-v2';
 
 /**
- * Recupera el estado guardado.
+ * Recupera las preferencias guardadas.
  * @returns {object|null} El objeto guardado, o null si no existe o no es válido.
  */
 function recuperarDatosDelAlmacenamientoLocal() {
@@ -24,13 +25,13 @@ function recuperarDatosDelAlmacenamientoLocal() {
 }
 
 /**
- * Guarda el estado serializable de la aplicación.
- * @param {object} estadoAplicacion
+ * Guarda las preferencias de la interfaz.
+ * @param {object} preferencias Objeto serializable con las claves de PREFERENCIAS_INICIALES.
  * @returns {boolean} true si se guardó; false si el navegador lo impide.
  */
-function guardarDatosEnAlmacenamientoLocal(estadoAplicacion) {
+function guardarDatosEnAlmacenamientoLocal(preferencias) {
   try {
-    localStorage.setItem(CLAVE_ALMACENAMIENTO_APLICACION, JSON.stringify(estadoAplicacion));
+    localStorage.setItem(CLAVE_ALMACENAMIENTO_APLICACION, JSON.stringify(preferencias));
     return true;
   } catch {
     return false;
@@ -38,44 +39,24 @@ function guardarDatosEnAlmacenamientoLocal(estadoAplicacion) {
 }
 
 /**
- * Convierte los pedidos guardados por la versión React anterior al esquema actual.
- * @returns {object[]} Pedidos migrados (lista vacía si no hay o no son válidos).
+ * Lee la sesión guardada ({ token, usuario }).
+ * @returns {object|null} La sesión, o null si no existe o no es válida.
  */
-function recuperarPedidosDeVersionAnterior() {
+function leerSesionGuardada() {
   try {
-    const pedidosAnteriores = JSON.parse(localStorage.getItem(CLAVE_PEDIDOS_VERSION_ANTERIOR) || '[]');
-    if (!Array.isArray(pedidosAnteriores)) return [];
-
-    return pedidosAnteriores
-      .filter(
-        (pedidoAnterior) =>
-          pedidoAnterior &&
-          typeof pedidoAnterior.id === 'string' &&
-          Number.isFinite(pedidoAnterior.total),
-      )
-      .map(convertirPedidoDeVersionAnterior);
+    const sesion = JSON.parse(localStorage.getItem(CLAVE_SESION) || 'null');
+    return sesion && typeof sesion.token === 'string' && sesion.usuario ? sesion : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
-/** Traduce un pedido con el esquema anterior (en inglés) al esquema actual. */
-function convertirPedidoDeVersionAnterior(pedidoAnterior) {
-  const estudianteDemostracion = USUARIOS_INICIALES[0];
-  return {
-    identificador: pedidoAnterior.id,
-    identificadorEstudiante: estudianteDemostracion.identificador,
-    nombreEstudiante: estudianteDemostracion.nombre,
-    modalidad:
-      pedidoAnterior.mode === 'Delivery' ? MODALIDADES_ENTREGA.entrega : MODALIDADES_ENTREGA.recogida,
-    puntoEntrega: String(pedidoAnterior.point || PUNTO_RECOGIDA),
-    // La versión anterior guardaba el estado como índice numérico de la secuencia.
-    estado: SECUENCIA_ESTADOS[pedidoAnterior.status] || 'pendiente',
-    total: pedidoAnterior.total,
-    resumenProductos: String(pedidoAnterior.items || 'Pedido de versión anterior'),
-    fecha: null,
-    repartidorAsignado: null,
-    repartidoresQueRechazaron: [],
-    calificacion: null,
-  };
+/** Guarda la sesión, o la borra si se recibe null. Sin almacenamiento, la sesión dura lo que la pestaña. */
+function guardarSesion(sesion) {
+  try {
+    if (sesion) localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion));
+    else localStorage.removeItem(CLAVE_SESION);
+  } catch {
+    /* sin acción */
+  }
 }

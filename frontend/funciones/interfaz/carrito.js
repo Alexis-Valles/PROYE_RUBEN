@@ -1,6 +1,6 @@
 /**
  * Panel del carrito, modalidad de entrega y confirmación del pedido.
- * Depende de: utilidades.js, estado-aplicacion.js, logica/carrito.js
+ * Depende de: utilidades.js, estado-aplicacion.js, logica/carrito.js, perfil-y-acceso.js (acceso)
  */
 
 function obtenerResumenDelCarrito() {
@@ -52,9 +52,26 @@ function representarTotalesDelCarrito(resumenCarrito) {
   obtenerElemento('carrito-vacio').hidden = cantidadProductos > 0;
 }
 
+/** Rellena el selector con los puntos de entrega de la API y marca el elegido. */
+function representarPuntosDeEntrega() {
+  const selectorPunto = obtenerElemento('punto-entrega');
+  if (selectorPunto.options.length !== estadoAplicacion.ubicaciones.length) {
+    selectorPunto.replaceChildren(
+      ...estadoAplicacion.ubicaciones.map((ubicacion) => new Option(ubicacion.nombre, ubicacion.identificador)),
+    );
+  }
+  if (estadoAplicacion.idUbicacion !== null) selectorPunto.value = String(estadoAplicacion.idUbicacion);
+}
+
+/** Nombre del punto de entrega indicado, o «Sin punto» si ya no existe. */
+function obtenerNombreDeUbicacion(identificadorUbicacion) {
+  const ubicacion = estadoAplicacion.ubicaciones.find((actual) => actual.identificador === identificadorUbicacion);
+  return ubicacion?.nombre || 'Sin punto';
+}
+
 function representarModalidadDeEntrega() {
   const esEntrega = estadoAplicacion.modalidadEntrega === MODALIDADES_ENTREGA.entrega;
-  obtenerElemento('punto-entrega').value = estadoAplicacion.puntoEntrega;
+  representarPuntosDeEntrega();
   obtenerElemento('punto-entrega').hidden = !esEntrega;
   obtenerElemento('etiqueta-punto-entrega').hidden = !esEntrega;
   obtenerElemento('indicacion-recogida').hidden = esEntrega;
@@ -102,10 +119,14 @@ function devolverCarritoASuUbicacion() {
 function mostrarConfirmacionDelPedido() {
   const resumenCarrito = obtenerResumenDelCarrito();
   if (!resumenCarrito.cantidadProductos) return;
+  if (!estadoAplicacion.sesion) {
+    abrirFormularioDeAcceso('Inicia sesión con tu correo institucional para hacer el pedido.');
+    return;
+  }
 
   obtenerElemento('resumen-entrega').textContent =
     estadoAplicacion.modalidadEntrega === MODALIDADES_ENTREGA.entrega
-      ? `Entrega dentro del campus\n${estadoAplicacion.puntoEntrega}`
+      ? `Entrega dentro del campus\n${obtenerNombreDeUbicacion(estadoAplicacion.idUbicacion)}`
       : 'Recogida en cafetería';
 
   obtenerElemento('resumen-productos').replaceChildren(
@@ -121,40 +142,48 @@ function mostrarConfirmacionDelPedido() {
 }
 
 /**
- * Registra un pedido simulado con el carrito actual, vacía el carrito y abre el seguimiento.
- * No envía datos a la cafetería ni registra pagos reales.
+ * Envía el carrito a POST /api/pedidos, que llama a sp_crear_pedido en la base de datos.
+ * Si la BD rechaza el pedido (p. ej. sin existencias), la transacción se revierte completa
+ * y se muestra el mensaje de la base de datos.
  */
-function confirmarPedido() {
+async function confirmarPedido() {
   const resumenCarrito = obtenerResumenDelCarrito();
   if (!resumenCarrito.cantidadProductos) return;
+  if (!esPerfilActual(PERFILES.estudiante)) {
+    mostrarAviso('Solo estudiantes', 'Inicia sesión con una cuenta de estudiante para hacer pedidos.');
+    return;
+  }
 
-  estadoAplicacion.pedidos.unshift(crearPedido(resumenCarrito, obtenerUsuarioActual()));
-  estadoAplicacion.carrito = {};
-  guardarEstadoDeAplicacion();
-  cerrarDialogoActual();
-  representarCarrito();
-  navegarAVista('pedidos');
-  mostrarNotificacion('Pedido enviado · pendiente de confirmación');
-}
-
-function crearPedido(resumenCarrito, estudiante) {
-  const { lineasCarrito, totalPedido } = resumenCarrito;
-  const esEntrega = estadoAplicacion.modalidadEntrega === MODALIDADES_ENTREGA.entrega;
-  return {
-    identificador: `BD-${Date.now().toString(36).toUpperCase()}`,
-    identificadorEstudiante: estudiante.identificador,
-    nombreEstudiante: estudiante.nombre,
-    modalidad: estadoAplicacion.modalidadEntrega,
-    puntoEntrega: esEntrega ? estadoAplicacion.puntoEntrega : PUNTO_RECOGIDA,
-    total: totalPedido,
-    lineas: lineasCarrito.map(({ nombre, cantidad, precio }) => ({ nombre, cantidad, precio })),
-    resumenProductos: lineasCarrito.map((linea) => `${linea.cantidad} × ${linea.nombre}`).join(', '),
-    estado: 'pendiente',
-    fecha: new Date().toISOString(),
-    repartidorAsignado: null,
-    repartidoresQueRechazaron: [],
-    calificacion: null,
-  };
+  const botonConfirmar = obtenerElemento('confirmar-pedido');
+  botonConfirmar.disabled = true;
+  try {
+    const esEntrega = estadoAplicacion.modalidadEntrega === MODALIDADES_ENTREGA.entrega;
+    const pedidoCreado = await ejecutarApi('/pedidos', {
+      metodo: 'POST',
+      cuerpo: {
+        modalidad: estadoAplicacion.modalidadEntrega,
+        id_ubicacion: esEntrega ? estadoAplicacion.idUbicacion : null,
+        lineas: resumenCarrito.lineasCarrito.map((linea) => ({
+          id_producto: linea.identificador,
+          cantidad: linea.cantidad,
+        })),
+      },
+    });
+    estadoAplicacion.carrito = {};
+    guardarEstadoDeAplicacion();
+    cerrarDialogoActual();
+    representarCarrito();
+    navegarAVista('pedidos');
+    mostrarNotificacion(`Pedido #${pedidoCreado.id_pedido} registrado · total ${formatearMoneda(pedidoCreado.total)}`);
+  } catch (error) {
+    mostrarAviso(
+      'La base de datos rechazó el pedido',
+      `${error.message}\n\nLa transacción se revirtió (ROLLBACK): no se creó el pedido ni se descontó inventario.`,
+    );
+    cargarDatosDeVista('catalogo');
+  } finally {
+    botonConfirmar.disabled = false;
+  }
 }
 
 function registrarEventosDeCarrito() {
@@ -166,7 +195,7 @@ function registrarEventosDeCarrito() {
     });
   });
   obtenerElemento('punto-entrega').addEventListener('change', (eventoCambio) => {
-    estadoAplicacion.puntoEntrega = eventoCambio.target.value;
+    estadoAplicacion.idUbicacion = Number(eventoCambio.target.value);
     guardarEstadoDeAplicacion();
   });
   obtenerElemento('continuar-pedido').addEventListener('click', mostrarConfirmacionDelPedido);

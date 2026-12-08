@@ -12,7 +12,7 @@ function representarVistaCatalogo() {
 
 function representarCategorias() {
   const contenedorCategorias = obtenerElemento('lista-categorias');
-  const nombresCategorias = [CATEGORIA_TODAS, ...estadoAplicacion.categorias];
+  const nombresCategorias = [CATEGORIA_TODAS, ...estadoAplicacion.categorias.map((categoria) => categoria.nombre)];
   contenedorCategorias.replaceChildren(...nombresCategorias.map(crearBotonDeCategoria));
 }
 
@@ -54,6 +54,13 @@ function manejarTecladoEnCategorias(eventoTeclado) {
 
 /* ---------- Productos ---------- */
 
+/** Tiempo de preparación, con aviso cuando el producto está agotado o quedan pocas existencias. */
+function obtenerTextoTiempoDelProducto(producto) {
+  if (!producto.disponible) return `${producto.preparacion} · agotado`;
+  const quedanPocas = producto.existencias <= EXISTENCIAS_BAJAS_VISIBLES;
+  return quedanPocas ? `${producto.preparacion} · quedan ${producto.existencias}` : producto.preparacion;
+}
+
 function obtenerProductosFiltrados() {
   const terminoBusqueda = obtenerElemento('busqueda-productos').value.trim().toLocaleLowerCase('es');
   const { categoriaSeleccionada, vistaActual } = estadoInterfaz;
@@ -84,7 +91,7 @@ function crearTarjetaDeProducto(producto) {
   asignarImagenLocal(tarjetaProducto.querySelector('img'), producto);
   asignarTexto(tarjetaProducto, '.tarjeta-producto__nombre', producto.nombre);
   asignarTexto(tarjetaProducto, '.tarjeta-producto__descripcion', producto.descripcion);
-  asignarTexto(tarjetaProducto, '.tarjeta-producto__tiempo span', producto.preparacion);
+  asignarTexto(tarjetaProducto, '.tarjeta-producto__tiempo span', obtenerTextoTiempoDelProducto(producto));
   asignarTexto(tarjetaProducto, '.precio-producto', formatearMonedaConDivisa(producto.precio));
 
   tarjetaProducto.querySelectorAll('[data-detalle]').forEach((botonDetalle) => {
@@ -138,7 +145,8 @@ function mostrarDetalleDelProducto(identificadorProducto) {
   asignarImagenLocal(obtenerElemento('imagen-detalle-producto'), producto);
   obtenerElemento('nombre-detalle-producto').textContent = producto.nombre;
   obtenerElemento('descripcion-detalle-producto').textContent = producto.descripcion;
-  obtenerElemento('tiempo-detalle-producto').textContent = `Preparación estimada: ${producto.preparacion}`;
+  obtenerElemento('tiempo-detalle-producto').textContent =
+    `Preparación estimada: ${producto.preparacion} · existencias: ${producto.existencias}`;
 
   const botonAgregar = obtenerElemento('agregar-desde-detalle');
   botonAgregar.textContent = producto.disponible

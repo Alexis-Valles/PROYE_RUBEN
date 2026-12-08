@@ -20,6 +20,7 @@
     <script defer src="funciones/datos/configuracion.js"></script>
     <script defer src="funciones/datos/datos-iniciales.js"></script>
     <script defer src="funciones/datos/almacenamiento-local.js"></script>
+    <script defer src="funciones/datos/api.js"></script>
     <!-- 2. Lógica sin DOM -->
     <script defer src="funciones/logica/carrito.js"></script>
     <script defer src="funciones/logica/pedidos.js"></script>
@@ -78,7 +79,7 @@
         <button class="boton boton--discreto" data-accion="ayuda">
           <svg class="icono" aria-hidden="true"><use href="#simbolo-mensaje"/></svg>Ayuda y soporte
         </button>
-        <label class="selector-perfil">Perfil de demostración<select class="campo" data-selector-perfil aria-label="Perfil de demostración">
+        <label class="selector-perfil">Acceso rápido (demo)<select class="campo" data-selector-perfil aria-label="Acceso rápido de demostración">
             <option>Estudiante</option>
             <option>Cafetería</option>
             <option>Repartidor</option>
@@ -112,7 +113,7 @@
       <div class="distribucion con-carrito" id="distribucion-principal">
         <main class="contenido" id="contenido-principal" tabindex="-1">
           <div class="controles-moviles">
-            <select class="campo" data-selector-perfil aria-label="Perfil de demostración móvil">
+            <select class="campo" data-selector-perfil aria-label="Acceso rápido de demostración móvil">
               <option>Estudiante</option>
               <option>Cafetería</option>
               <option>Repartidor</option>
@@ -152,7 +153,7 @@
           <section id="vista-panel" data-pantalla hidden>
             <div class="encabezado-seccion">
               <h1>Panel de operaciones</h1>
-              <span class="insignia">Datos locales</span>
+              <span class="insignia">MySQL · cafeteria_tec2</span>
             </div>
             <div class="indicadores">
               <article class="tarjeta indicador"><h2>Pedidos</h2><strong data-indicador="pedidos">0</strong></article>
@@ -202,7 +203,7 @@
               <table>
                 <caption class="solo-lectores">Catálogo de la cafetería</caption>
                 <thead>
-                  <tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Disponibilidad</th><th>Acciones</th></tr>
+                  <tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Existencias</th><th>Disponibilidad</th><th>Acciones</th></tr>
                 </thead>
                 <tbody id="tabla-productos"></tbody>
               </table>
@@ -221,7 +222,7 @@
           <section id="vista-usuarios" data-pantalla hidden>
             <div class="encabezado-seccion">
               <h1>Usuarios</h1>
-              <button class="boton boton--principal" data-accion="crear-usuario">Crear usuario de prueba</button>
+              <button class="boton boton--principal" data-accion="crear-usuario">Crear usuario</button>
             </div>
             <label class="filtro-pedidos">Perfil<select class="campo" id="filtro-usuarios">
                 <option value="todos">Todos</option>
@@ -232,7 +233,7 @@
               </select></label>
             <div class="tabla-contenedor">
               <table>
-                <caption class="solo-lectores">Cuentas simuladas</caption>
+                <caption class="solo-lectores">Cuentas de usuario</caption>
                 <thead>
                   <tr><th>Nombre</th><th>Correo</th><th>Perfil</th><th>Estado</th><th>Acciones</th></tr>
                 </thead>
@@ -255,8 +256,9 @@
             <div class="tarjeta">
               <h2>Actividad de pedidos</h2>
               <div id="reporte-estados" class="reporte-estados"></div>
-              <p class="nota">Información guardada únicamente en este navegador y dispositivo.</p>
+              <p class="nota">Datos de las vistas v_reporte_* de la base de datos.</p>
             </div>
+            <div id="reportes-detalle" class="reportes-detalle"></div>
           </section>
 
           <!-- ========== Vista: mensajes ========== -->
@@ -282,14 +284,14 @@
             <div class="encabezado-seccion"><h1>Mi perfil</h1></div>
             <div class="tarjeta formulario-tarjeta">
               <h2>Datos del perfil</h2>
-              <p class="nota" id="estado-sesion">Perfil de demostración · sin sesión real.</p>
+              <p class="nota" id="estado-sesion">Sin sesión.</p>
               <form id="formulario-perfil">
                 <label>Nombre<input class="campo" id="nombre-estudiante" required maxlength="60" /></label>
                 <button class="boton boton--principal">Guardar cambios</button>
               </form>
               <div class="fila-acciones">
                 <button class="boton boton--discreto" data-accion="acceso">Acceso institucional</button>
-                <button class="boton boton--discreto" id="cerrar-sesion">Cerrar sesión simulada</button>
+                <button class="boton boton--discreto" id="cerrar-sesion">Cerrar sesión</button>
               </div>
             </div>
           </section>
@@ -300,7 +302,7 @@
             <div id="lista-calificaciones" class="lista-pedidos"></div>
           </section>
 
-          <footer class="pie-aplicacion">Prototipo independiente para la comunidad del ITCH II. No es una aplicación institucional oficial. Precios, puntos y tarifa de envío ilustrativos. Datos guardados solo en este navegador.</footer>
+          <footer class="pie-aplicacion">Prototipo independiente para la comunidad del ITCH II. No es una aplicación institucional oficial. Precios, puntos y tarifa de envío ilustrativos. Datos en MySQL (cafeteria_tec2) a través de la API.</footer>
         </main>
 
         <!-- ============================================================
@@ -323,11 +325,7 @@
               </div>
               <div class="punto-entrega">
                 <label for="punto-entrega" id="etiqueta-punto-entrega"><svg class="icono acento" aria-hidden="true"><use href="#simbolo-ubicacion"/></svg>Punto de entrega</label>
-                <select id="punto-entrega" class="campo">
-                  <option>Edificio A · Entrada principal</option>
-                  <option>Biblioteca · Acceso principal</option>
-                  <option>Explanada · Punto de encuentro</option>
-                </select>
+                <select id="punto-entrega" class="campo"></select>
                 <p id="indicacion-recogida" class="nota" hidden>Recogida en cafetería. Estado disponible en Mis pedidos.</p>
               </div>
               <div id="productos-carrito" class="productos-carrito"></div>
@@ -398,8 +396,8 @@
         <h3>Total</h3>
         <strong id="total-confirmacion"></strong>
       </div>
-      <p class="nota">Pago exclusivamente en efectivo al recibir o recoger. Tarifa ilustrativa de entrega: $10. Este pedido de prueba no se enviará a la cafetería.</p>
-      <button class="boton boton--principal boton--ancho" id="confirmar-pedido">Confirmar pedido de prueba</button>
+      <p class="nota">Pago exclusivamente en efectivo al recibir o recoger. Envío a domicilio: $10. El pedido se registra en la base de datos con sp_crear_pedido (una sola transacción).</p>
+      <button class="boton boton--principal boton--ancho" id="confirmar-pedido">Confirmar pedido</button>
     </dialog>
 
     <dialog id="dialogo-acceso" aria-labelledby="titulo-acceso">
@@ -407,20 +405,18 @@
         <h2 id="titulo-acceso">Acceso institucional</h2>
         <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar acceso">×</button>
       </div>
-      <p class="nota">Simulación local, sin autenticación real. Dominio institucional pendiente de confirmación: itchihuahua2.edu.mx. No se guardan contraseñas.</p>
+      <p class="nota">Solo correos @itchihuahua2.edu.mx. La contraseña se guarda como hash scrypt en la BD.</p>
       <form id="formulario-acceso">
         <label>Operación<select class="campo" id="operacion-acceso">
             <option value="inicio">Iniciar sesión</option>
             <option value="registro">Registro de estudiante</option>
             <option value="recuperacion">Recuperar contraseña</option>
-            <option value="verificacion">Verificar correo</option>
           </select></label>
         <label id="etiqueta-nombre-registro" hidden>Nombre<input class="campo" id="nombre-registro" maxlength="60" /></label>
         <label>Correo institucional<input class="campo" id="correo-institucional" type="email" required placeholder="matricula@itchihuahua2.edu.mx" /></label>
-        <label id="etiqueta-contrasena">Contraseña de prueba<input class="campo" id="contrasena-acceso" type="password" minlength="8" autocomplete="off" /></label>
-        <label id="etiqueta-codigo" hidden>Código de prueba: 123456<input class="campo" id="codigo-verificacion" inputmode="numeric" maxlength="6" /></label>
+        <label id="etiqueta-contrasena">Contraseña<input class="campo" id="contrasena-acceso" type="password" minlength="8" autocomplete="current-password" /></label>
         <p class="error-formulario" id="error-acceso" role="alert"></p>
-        <button class="boton boton--principal boton--ancho">Continuar en modo demo</button>
+        <button class="boton boton--principal boton--ancho">Continuar</button>
       </form>
     </dialog>
 
@@ -436,7 +432,10 @@
           <label>Precio (MXN)<input class="campo" id="precio-producto" type="number" min="1" max="10000" step=".01" required /></label>
           <label>Categoría<select class="campo" id="categoria-producto" required></select></label>
         </div>
-        <label>Preparación estimada<input class="campo" id="preparacion-producto" required maxlength="30" placeholder="10–15 min" /></label>
+        <div class="formulario-columnas">
+          <label>Minutos de preparación<input class="campo" id="preparacion-producto" type="number" min="0" max="180" step="1" required /></label>
+          <label>Existencias<input class="campo" id="existencias-producto" type="number" min="0" max="100000" step="1" required /></label>
+        </div>
         <label class="casilla"><input type="checkbox" id="disponibilidad-producto" checked />Disponible</label>
         <button class="boton boton--principal boton--ancho">Guardar producto</button>
       </form>
@@ -463,12 +462,13 @@
 
     <dialog id="dialogo-usuario" aria-labelledby="titulo-usuario">
       <div class="dialogo__cabecera">
-        <h2 id="titulo-usuario">Usuario de prueba</h2>
+        <h2 id="titulo-usuario">Nuevo usuario</h2>
         <button class="boton boton--icono" data-cerrar-dialogo aria-label="Cerrar usuario">×</button>
       </div>
       <form id="formulario-usuario">
         <label>Nombre<input class="campo" id="nombre-usuario" required maxlength="60" /></label>
-        <label>Correo<input class="campo" id="correo-usuario" type="email" required /></label>
+        <label>Correo<input class="campo" id="correo-usuario" type="email" required placeholder="nombre@itchihuahua2.edu.mx" /></label>
+        <label>Contraseña inicial<input class="campo" id="contrasena-usuario" type="password" required minlength="8" autocomplete="new-password" /></label>
         <label>Perfil<select class="campo" id="perfil-usuario">
             <option>Estudiante</option>
             <option>Repartidor</option>
@@ -562,6 +562,7 @@
           <button class="boton boton--secundario" data-aceptar-entrega hidden>Aceptar entrega</button>
           <button class="boton boton--discreto" data-rechazar-entrega hidden>Rechazar entrega</button>
           <button class="boton boton--peligro" data-rechazar-pedido hidden>Rechazar pedido</button>
+          <button class="boton boton--discreto" data-historial-pedido>Historial</button>
           <button class="boton boton--secundario" data-chat-pedido>Contactar cafetería</button>
           <button class="boton boton--secundario" data-calificar-pedido hidden>Calificar</button>
         </div>
@@ -573,6 +574,7 @@
         <td class="celda-nombre"></td>
         <td class="celda-categoria"></td>
         <td class="celda-precio"></td>
+        <td class="celda-existencias"></td>
         <td><button class="boton" data-alternar-producto></button></td>
         <td>
           <div class="fila-acciones">
