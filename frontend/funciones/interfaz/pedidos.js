@@ -1,6 +1,6 @@
 /**
  * Vista de pedidos (estudiante, cafetería, administrador) y de entregas (repartidor).
- * Los pedidos vienen de la API; cada cambio de estado lo valida la base de datos (sp_cambiar_estado).
+ * Los pedidos vienen de la API; cada cambio de estado lo valida el backend.
  * Depende de: utilidades.js, estado-aplicacion.js, logica/pedidos.js, calificaciones.js
  */
 
@@ -138,7 +138,7 @@ async function recargarPedidos() {
   representarPedidos();
 }
 
-/** PATCH /pedidos/:id/estado: sp_cambiar_estado valida el rol y la transición en la base de datos. */
+/** PATCH /pedidos/:id/estado: el backend valida el rol y la transición. */
 async function cambiarEstadoDelPedido(pedido, estadoNuevo) {
   try {
     const pedidoActualizado = pedidoDesdeApi(
@@ -154,7 +154,7 @@ async function cambiarEstadoDelPedido(pedido, estadoNuevo) {
   }
 }
 
-/** Muestra el historial de estados que registran los triggers de la base de datos. */
+/** Muestra el historial de estados que registra la base de datos. */
 async function mostrarHistorialDelPedido(pedido) {
   try {
     const historial = await ejecutarApi(`/pedidos/${pedido.identificador}/historial`);
@@ -165,7 +165,7 @@ async function mostrarHistorialDelPedido(pedido) {
     });
     mostrarAviso(
       `Historial del pedido #${pedido.identificador}`,
-      `${lineas.join('\n')}\n\nRegistrado por los triggers en historial_estado_pedido.`,
+      `${lineas.join('\n')}\n\nRegistrado en historial_estado_pedido.`,
     );
   } catch (error) {
     mostrarErrorApi('No se pudo leer el historial', error);
@@ -217,7 +217,7 @@ function configurarBotonRechazarPedido(botonRechazar, pedido) {
   botonRechazar.addEventListener('click', () =>
     mostrarAviso(
       'Rechazar pedido',
-      'El pedido se marcará como rechazado, sin cobro. Un trigger devolverá sus productos al inventario.',
+      'El pedido se marcará como rechazado, sin cobro. Sus productos volverán al inventario.',
       () => cambiarEstadoDelPedido(pedido, 'rechazado'),
     ),
   );

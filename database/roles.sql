@@ -12,9 +12,15 @@
 --  miembros de su rol. La API se conecta con la cuenta del perfil de la
 --  sesión, así la BD (y no solo JavaScript) decide qué puede hacer cada uno.
 --
---  Escritura solo vía procedimientos: sp_crear_pedido, sp_cambiar_estado,
---  sp_asignar_repartidor y sp_registrar_resena son SECURITY DEFINER; el
---  estudiante no tiene INSERT en pedido y solo puede CALL sp_crear_pedido.
+--  Crear pedidos solo vía procedimiento: sp_crear_pedido es SECURITY DEFINER;
+--  el estudiante no tiene INSERT en pedido y solo puede CALL sp_crear_pedido.
+--  Las funciones fn_total_pedido y fn_minutos_espera y las 6 funciones de
+--  trigger también son SECURITY DEFINER y solo las invocan sp_crear_pedido y
+--  los triggers (no hay GRANT EXECUTE para ellas; rol_admin las recibe con
+--  EXECUTE ON ALL ROUTINES).
+--  El cambio de estado, la asignación de repartidor y las reseñas los hace la
+--  API con SQL directo (backend/src/rutas/pedidos.js): cada rol tiene solo los
+--  privilegios de tabla y columna que esas sentencias necesitan.
 --  Las vistas se ejecutan con los privilegios de su dueño, por eso un rol
 --  puede leer una vista sin tener acceso a las tablas base.
 -- =====================================================================
@@ -51,14 +57,6 @@ REVOKE ALL ON ALL ROUTINES IN SCHEMA cafeteria_tec2 FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA cafeteria_tec2 TO rol_publico, rol_estudiante, rol_cafeteria, rol_repartidor, rol_admin;
 
--- fn_rol_usuario la llaman v_credenciales, v_usuarios y v_historial_pedido. En
--- PostgreSQL el EXECUTE de una función usada dentro de una vista se comprueba
--- con el usuario que consulta (no con el dueño de la vista, como en las tablas).
--- Se hace SECURITY DEFINER (lee usuario/estudiante/... con privilegios del dueño)
--- y se concede a todos los roles; solo devuelve el nombre del rol de un id.
-ALTER FUNCTION fn_rol_usuario(integer) SECURITY DEFINER SET search_path = cafeteria_tec2;
-GRANT EXECUTE ON FUNCTION fn_rol_usuario(integer) TO rol_publico, rol_estudiante, rol_cafeteria, rol_repartidor, rol_admin;
-
 -- ---------------------------------------------------------------------
 -- rol_publico: login y registro (sin sesión). Ve credenciales solo por la vista.
 -- ---------------------------------------------------------------------
@@ -91,6 +89,13 @@ GRANT SELECT ON notificacion       TO rol_estudiante;
 GRANT UPDATE (leida) ON notificacion TO rol_estudiante;
 GRANT SELECT (id_usuario) ON usuario TO rol_estudiante;
 GRANT UPDATE (nombres, apellidos, telefono) ON usuario TO rol_estudiante;
+-- Reseñas (la API comprueba que el pedido sea suyo y esté 'entregado'):
+-- lectura de las columnas del pedido que usa esa comprobación, y alta/edición de resena.
+GRANT SELECT (id_pedido, id_estudiante, id_estado) ON pedido TO rol_estudiante;
+GRANT SELECT ON estado_pedido TO rol_estudiante;
+GRANT SELECT ON resena TO rol_estudiante;
+GRANT INSERT (id_pedido, calificacion, comentario) ON resena TO rol_estudiante;
+GRANT UPDATE (calificacion, comentario, fecha_creacion) ON resena TO rol_estudiante;
 
 -- ---------------------------------------------------------------------
 -- rol_cafeteria: CRUD de catálogo e inventario, avanza pedidos vía SP, reportes
@@ -120,9 +125,20 @@ GRANT SELECT ON v_estudiantes_sobre_promedio TO rol_cafeteria;
 GRANT SELECT ON v_inventario_bajo            TO rol_cafeteria;
 GRANT SELECT (id_usuario) ON usuario         TO rol_cafeteria;
 GRANT UPDATE (nombres, apellidos, telefono) ON usuario TO rol_cafeteria;
+-- Cambio de estado hecho por la API (SELECT ... FOR UPDATE del pedido, UPDATE del
+-- estado, historial, avisos, fechas de entrega, pago y devolución de inventario al rechazar)
+GRANT SELECT (id_pedido, id_estudiante, id_cafeteria, id_estado, id_metodo_entrega) ON pedido TO rol_cafeteria;
+GRANT UPDATE (id_estado) ON pedido TO rol_cafeteria;
+GRANT SELECT ON estado_pedido TO rol_cafeteria;
+GRANT SELECT (id_pedido, id_repartidor) ON entrega TO rol_cafeteria;
+GRANT UPDATE (fecha_recogido, fecha_entregado) ON entrega TO rol_cafeteria;
+GRANT SELECT (id_pedido) ON pago TO rol_cafeteria;
+GRANT UPDATE (estado_pago, fecha_pago) ON pago TO rol_cafeteria;
+GRANT INSERT (id_pedido, id_estado, cambiado_por) ON historial_estado_pedido TO rol_cafeteria;
+GRANT INSERT (id_usuario, id_pedido, mensaje) ON notificacion TO rol_cafeteria;
 
 -- ---------------------------------------------------------------------
--- rol_repartidor: ve entregas, se asigna y avanza solo vía SP; cambia su disponibilidad
+-- rol_repartidor: ve entregas, se asigna y avanza sus pedidos (SQL de la API); cambia su disponibilidad
 -- ---------------------------------------------------------------------
 GRANT SELECT ON v_pedidos_detalle  TO rol_repartidor;
 GRANT SELECT ON v_catalogo         TO rol_repartidor;
@@ -134,6 +150,17 @@ GRANT SELECT ON notificacion       TO rol_repartidor;
 GRANT UPDATE (leida) ON notificacion TO rol_repartidor;
 GRANT SELECT (id_usuario) ON usuario TO rol_repartidor;
 GRANT UPDATE (nombres, apellidos, telefono) ON usuario TO rol_repartidor;
+-- Asignación y avance de estado hechos por la API
+GRANT SELECT (id_pedido, id_estudiante, id_cafeteria, id_estado, id_metodo_entrega) ON pedido TO rol_repartidor;
+GRANT UPDATE (id_estado) ON pedido TO rol_repartidor;
+GRANT SELECT ON estado_pedido TO rol_repartidor;
+GRANT SELECT ON metodo_entrega TO rol_repartidor;
+GRANT SELECT (id_pedido, id_repartidor) ON entrega TO rol_repartidor;
+GRANT UPDATE (id_repartidor, fecha_asignacion, fecha_recogido, fecha_entregado) ON entrega TO rol_repartidor;
+GRANT SELECT (id_pedido) ON pago TO rol_repartidor;
+GRANT UPDATE (estado_pago, fecha_pago) ON pago TO rol_repartidor;
+GRANT INSERT (id_pedido, id_estado, cambiado_por) ON historial_estado_pedido TO rol_repartidor;
+GRANT INSERT (id_usuario, id_pedido, mensaje) ON notificacion TO rol_repartidor;
 
 -- ---------------------------------------------------------------------
 -- rol_admin: control total de los datos del esquema (sin GRANT OPTION).
@@ -158,12 +185,7 @@ BEGIN
       FROM pg_proc p
       JOIN pg_namespace n ON n.oid = p.pronamespace AND n.nspname = 'cafeteria_tec2'
       JOIN (VALUES
-              ('sp_crear_pedido',        'rol_estudiante'),
-              ('sp_registrar_resena',    'rol_estudiante'),
-              ('fn_calcular_total',      'rol_estudiante'),
-              ('sp_cambiar_estado',      'rol_cafeteria'),
-              ('sp_asignar_repartidor',  'rol_repartidor'),
-              ('sp_cambiar_estado',      'rol_repartidor')
+              ('sp_crear_pedido', 'rol_estudiante')
            ) AS g(rutina, rol) ON g.rutina = p.proname
   LOOP
     EXECUTE format('GRANT EXECUTE ON %s %s TO %I',

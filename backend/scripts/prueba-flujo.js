@@ -82,7 +82,7 @@ const sinStock = await api('/pedidos', { metodo: 'POST', token: tokenAlex, cuerp
   lineas: [{ id_producto: cafe.id_producto, cantidad: 1 }, { id_producto: combo.id_producto, cantidad: 50 }],
 } });
 const despues = (await api('/productos')).datos.find(producto => producto.id_producto === cafe.id_producto).existencias;
-comprobar('Pedido sin existencias → 409 con mensaje del RAISE', sinStock.estado === 409 && /Existencias insuficientes/.test(sinStock.datos.error), JSON.stringify(sinStock.datos));
+comprobar('Pedido sin existencias → 409 con mensaje de la regla de negocio', sinStock.estado === 409 && /Existencias insuficientes/.test(sinStock.datos.error), JSON.stringify(sinStock.datos));
 comprobar('ROLLBACK: el café de la primera línea no se descontó', antes === despues, `antes ${antes}, después ${despues}`);
 
 // ---------- Pedido válido y flujo de estados ----------
@@ -91,7 +91,7 @@ const pedido = await api('/pedidos', { metodo: 'POST', token: tokenAlex, cuerpo:
 } });
 comprobar('Crea pedido con sp_crear_pedido', pedido.estado === 201, JSON.stringify(pedido.datos));
 const idPedido = pedido.datos.id_pedido;
-comprobar('Total = 2×40 + 25 + envío 10 = 115 (fn_calcular_total)', pedido.datos.total === 115, `total ${pedido.datos.total}`);
+comprobar('Total = 2×40 + 25 + envío 10 = 115 (fn_total_pedido)', pedido.datos.total === 115, `total ${pedido.datos.total}`);
 const stockBurrito = (await api('/productos/2')).datos.existencias;
 
 const repartidorAntes = await api(`/pedidos/${idPedido}/estado`, { metodo: 'PATCH', token: tokenDiego, cuerpo: { estado: 'preparacion' } });
@@ -111,7 +111,7 @@ comprobar('Cafetería no puede poner en camino → 409', cafeteriaCamino.estado 
 const camino = await api(`/pedidos/${idPedido}/estado`, { metodo: 'PATCH', token: tokenDiego, cuerpo: { estado: 'camino' } });
 comprobar('Repartidor asignado: listo → camino', camino.estado === 200);
 const resenaTemprana = await api(`/pedidos/${idPedido}/resena`, { metodo: 'POST', token: tokenAlex, cuerpo: { calificacion: 5 } });
-comprobar('Reseña antes de entregar → 409 (trigger)', resenaTemprana.estado === 409, JSON.stringify(resenaTemprana.datos));
+comprobar('Reseña antes de entregar → 409 (solo pedidos entregados)', resenaTemprana.estado === 409, JSON.stringify(resenaTemprana.datos));
 const entregado = await api(`/pedidos/${idPedido}/estado`, { metodo: 'PATCH', token: tokenDiego, cuerpo: { estado: 'entregado' } });
 comprobar('Repartidor asignado: camino → entregado y pago registrado', entregado.estado === 200 && entregado.datos.estado_pago === 'pagado');
 const resenaMala = await api(`/pedidos/${idPedido}/resena`, { metodo: 'POST', token: tokenAlex, cuerpo: { calificacion: 6 } });
@@ -121,7 +121,7 @@ comprobar('Reseña 1-5 sobre pedido entregado', resena.estado === 201 && resena.
 
 const detalle = await api(`/pedidos/${idPedido}`, { token: tokenAlex });
 const estadosHistorial = detalle.datos.historial?.map(registro => registro.estado).join(' → ');
-comprobar('Historial auditado por triggers', estadosHistorial === 'pendiente → preparacion → listo → camino → entregado', estadosHistorial);
+comprobar('Historial de estados registrado por la API', estadosHistorial === 'pendiente → preparacion → listo → camino → entregado', estadosHistorial);
 const ajeno = await api(`/pedidos/${idPedido}`, { token: registro.datos.token });
 comprobar('Otro estudiante no ve el pedido → 404', ajeno.estado === 404);
 
@@ -131,7 +131,7 @@ const stockTrasPedido = (await api('/productos/2')).datos.existencias;
 const rechazo = await api(`/pedidos/${pedido2.datos.id_pedido}/estado`, { metodo: 'PATCH', token: tokenMariana, cuerpo: { estado: 'rechazado' } });
 const stockTrasRechazo = (await api('/productos/2')).datos.existencias;
 comprobar('Pedido de recogida: total sin envío', pedido2.datos.total === 120, `total ${pedido2.datos.total}`);
-comprobar('Rechazo devuelve existencias (trigger)', rechazo.estado === 200 && stockTrasPedido === stockBurrito - 3 && stockTrasRechazo === stockBurrito,
+comprobar('Rechazo devuelve existencias (inventario y movimiento de entrada)', rechazo.estado === 200 && stockTrasPedido === stockBurrito - 3 && stockTrasRechazo === stockBurrito,
   `${stockBurrito} → ${stockTrasPedido} → ${stockTrasRechazo}`);
 
 // ---------- Usuarios ----------

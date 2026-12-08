@@ -60,7 +60,7 @@ recursos/
 - **Los datos de negocio vienen de la API**: cada acción llama a `ejecutarApi()`
   (`/api/...`, con el token de la sesión) y la base de datos valida las reglas; el
   frontend solo muestra lo que devuelve. `obtenerSiguienteEstadoDelPedido()` es una
-  ayuda visual: la regla definitiva la aplica `sp_cambiar_estado`.
+  ayuda visual: la regla definitiva la aplica el backend al cambiar el estado.
 - Las vistas con datos que cambian por acciones de otros perfiles (pedidos, historial,
   panel, reportes, calificaciones) se refrescan cada 8 s mientras hay sesión.
 - El selector «Acceso rápido (demo)» inicia sesión con las cuentas de `ACCESOS_DEMO`

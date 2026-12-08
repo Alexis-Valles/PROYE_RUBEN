@@ -7,7 +7,7 @@
 /**
  * Resuelve la siguiente etapa del pedido según el perfil que actúa.
  * Impide al repartidor preparar pedidos y a la cafetería iniciar entregas.
- * Es solo una ayuda visual: la regla definitiva la aplica sp_cambiar_estado en la base de datos.
+ * Es solo una ayuda visual: la regla definitiva la aplica el backend.
  * @param {object} pedido
  * @param {string} perfilActual
  * @param {number|null} identificadorUsuario Usuario que actúa (el repartidor solo avanza sus entregas).

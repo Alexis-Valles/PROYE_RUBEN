@@ -13,7 +13,7 @@ Base: `http://localhost:3000/api`. Todas las respuestas son JSON (excepto el CSV
 | 400 | validación, `restricción CHECK`, `restricción NOT NULL`, `longitud de columna`, `llave foránea (referencia inexistente)` | precio 0, calificación 6 |
 | 401 | sesión | token vencido o cuenta desactivada |
 | 403 | rol de la app o `privilegios del rol de BD` (SQLSTATE 42501) | estudiante creando productos |
-| 409 | `regla de negocio en la BD (RAISE)` (P0001), `restricción UNIQUE`, `llave foránea (registro en uso)`, conflicto de serialización (40001) | stock insuficiente, transición no permitida |
+| 409 | `regla de negocio` (validada por la API) o `regla de negocio en la BD (RAISE)` (P0001), `restricción UNIQUE`, `llave foránea (registro en uso)`, conflicto de serialización (40001) | stock insuficiente, transición no permitida |
 | 503 | `conexión` | Supabase inalcanzable, credenciales inválidas o falta la contraseña de una cuenta `bison_*` |
 
 El mensaje de un `RAISE EXCEPTION` de la BD (SQLSTATE `P0001`) llega al cliente tal cual. Los códigos de PostgreSQL → HTTP están en el [README](README.md#errores-de-la-bd--http).
@@ -117,13 +117,13 @@ DELETE /api/productos/1        (ya tiene pedidos)
 | POST | `/pedidos` | estudiante | `CALL sp_crear_pedido` (transacción `SERIALIZABLE`; reintenta hasta 3 veces si PostgreSQL responde `40001`) |
 | GET | `/pedidos?estado=` | sesión | Estudiante: los suyos. Cafetería: los de su cafetería. Repartidor: asignados y libres. Admin: todos |
 | GET | `/pedidos/:id` | sesión | Pedido con líneas e historial |
-| GET | `/pedidos/:id/historial` | sesión | Auditoría (`v_historial_pedido`, llenada por triggers) |
-| PATCH | `/pedidos/:id/estado` | cafetería, admin, repartidor | `CALL sp_cambiar_estado` (transacción `READ COMMITTED`): la BD valida el rol y la transición |
-| POST | `/pedidos/:id/asignar` | repartidor | `CALL sp_asignar_repartidor` |
-| POST | `/pedidos/:id/resena` | estudiante | `CALL sp_registrar_resena` (1-5, solo entregados) |
+| GET | `/pedidos/:id/historial` | sesión | Auditoría (`v_historial_pedido`, la llena `sp_crear_pedido` y el cambio de estado de la API) |
+| PATCH | `/pedidos/:id/estado` | cafetería, admin, repartidor | Transacción `READ COMMITTED`: valida rol, actor y transición; deja historial, avisos, fechas, pago y, si se rechaza, devuelve el inventario |
+| POST | `/pedidos/:id/asignar` | repartidor | `UPDATE` condicional en una transacción `READ COMMITTED` (solo si la entrega no tiene repartidor) |
+| POST | `/pedidos/:id/resena` | estudiante | Alta o edición de la reseña (1-5, solo pedidos entregados del propio estudiante) |
 | GET | `/repartidor/disponibilidad` | repartidor | Disponibilidad propia |
 | PATCH | `/repartidor/disponibilidad` | repartidor | `{ "disponible": true/false }` |
-| GET | `/notificaciones` | sesión | Avisos generados por triggers |
+| GET | `/notificaciones` | sesión | Avisos generados al crear el pedido y al cambiar de estado o asignar repartidor |
 | PATCH | `/notificaciones/leidas` | sesión | Marca los avisos como leídos |
 
 ```http
@@ -147,7 +147,7 @@ POST /api/pedidos/5/asignar    (token de diego)
 
 PATCH /api/pedidos/5/estado    (token de elena intentando "camino")
 { "estado": "camino" }
-→ 409 { "error": "Transición no permitida para cafeteria: listo -> camino", "origen": "regla de negocio en la BD (RAISE)" }
+→ 409 { "error": "Transición no permitida para cafeteria: listo -> camino", "origen": "regla de negocio" }
 
 PATCH /api/pedidos/5/estado    (token de diego, el repartidor asignado)
 { "estado": "camino" }   y luego   { "estado": "entregado" }
@@ -201,10 +201,10 @@ GET /api/reportes/resumen
 Antes de la demo: reinstalar la BD con `npm run bd:instalar` dentro de `backend` (y opcionalmente `npm run bd:probar`).
 
 1. **(1 min)** `GET /api/salud` y la tabla de privilegios en **Reportes** como admin: la BD niega a cada rol lo que no le corresponde.
-2. **(3 min)** Estudiante (Alex): catálogo, carrito, pedido a domicilio. Luego un pedido de 10 Combo Bison: la BD responde con el `RAISE` y hace ROLLBACK.
+2. **(3 min)** Estudiante (Alex): catálogo, carrito, pedido a domicilio. Luego un pedido de 10 Combo Bison: `sp_crear_pedido` responde con el `RAISE` y hace ROLLBACK.
 3. **(3 min)** Cafetería (Elena): acepta y marca como listo. Intenta "camino" y la BD lo rechaza. Rechaza otro pedido y el inventario regresa.
 4. **(2 min)** Repartidor (Diego): acepta la entrega, la pone en camino y la entrega. El pago queda en `pagado`.
-5. **(1 min)** Estudiante: califica el pedido. Abre **Historial** (trigger) y la campana de notificaciones.
+5. **(1 min)** Estudiante: califica el pedido. Abre **Historial** y la campana de notificaciones.
 6. **(2 min)** Admin: desactiva a un usuario y muestra que pierde la sesión. Reportes y CSV.
-7. **(1 min)** Conectividad: como admin en **Reportes**, la tarjeta *Conectividad: Supabase (driver pg)* muestra la cuenta de BD de cada perfil y la consulta preparada con `$1`. Opcional: correr `npm run bd:probar` para mostrar los SP y triggers funcionando, o abrir en Supabase el esquema `cafeteria_tec2` (Database → Functions y Triggers).
-8. **(2 min)** En el SQL Editor de Supabase: `consultas_demo.sql` (vistas, triggers, privilegios con `information_schema` y `has_table_privilege`, transacción manual con ROLLBACK).
+7. **(1 min)** Conectividad: como admin en **Reportes**, la tarjeta *Conectividad: Supabase (driver pg)* muestra la cuenta de BD de cada perfil y la consulta preparada con `$1`. Opcional: correr `npm run bd:probar` para mostrar el procedimiento, las funciones y los triggers funcionando, o abrir en Supabase el esquema `cafeteria_tec2` (Database → Functions y Triggers).
+8. **(2 min)** En el SQL Editor de Supabase: `consultas_demo.sql` (vistas, objetos procedurales, privilegios con `information_schema` y `has_table_privilege`, transacción manual con ROLLBACK).
