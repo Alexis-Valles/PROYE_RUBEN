@@ -3,7 +3,6 @@
  * Reglas de negocio fijas, catálogos de estados y menús por perfil.
  */
 
-const COSTO_ENTREGA_DEMOSTRACION = 10;
 const CANTIDAD_MAXIMA_POR_PRODUCTO = 99;
 /** Valores sugeridos al crear un producto. */
 const MINUTOS_PREPARACION_INICIALES = 10;

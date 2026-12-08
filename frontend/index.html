@@ -302,7 +302,7 @@
             <div id="lista-calificaciones" class="lista-pedidos"></div>
           </section>
 
-          <footer class="pie-aplicacion">Prototipo independiente para la comunidad del ITCH II. No es una aplicación institucional oficial. Precios, puntos y tarifa de envío ilustrativos. Datos en MySQL (cafeteria_tec2) a través de la API.</footer>
+          <footer class="pie-aplicacion">Prototipo independiente para la comunidad del ITCH II. No es una aplicación institucional oficial. Precios, puntos y tarifa de envío ilustrativos. Datos de la base cafeteria_tec2 a través de la API.</footer>
         </main>
 
         <!-- ============================================================
@@ -396,7 +396,7 @@
         <h3>Total</h3>
         <strong id="total-confirmacion"></strong>
       </div>
-      <p class="nota">Pago exclusivamente en efectivo al recibir o recoger. Envío a domicilio: $10. El pedido se registra en la base de datos con sp_crear_pedido (una sola transacción).</p>
+      <p class="nota">Pago exclusivamente en efectivo al recibir o recoger. Envío a domicilio: <span id="costo-envio-confirmacion"></span>. El pedido se registra en la base de datos con sp_crear_pedido (una sola transacción).</p>
       <button class="boton boton--principal boton--ancho" id="confirmar-pedido">Confirmar pedido</button>
     </dialog>
 

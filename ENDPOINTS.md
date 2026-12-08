@@ -96,6 +96,7 @@ POST /api/auth/registro
 | PUT | `/categorias/:id` | cafetería, admin | Renombra |
 | DELETE | `/categorias/:id` | cafetería, admin | 409 si tiene productos (FK) |
 | GET | `/ubicaciones` | público | Puntos de entrega (edificio · lugar) |
+| GET | `/metodos-entrega` | público | Modalidades y su costo de envío |
 
 ```http
 POST /api/productos            (token de elena)
