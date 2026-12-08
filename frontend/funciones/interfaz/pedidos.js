@@ -181,7 +181,9 @@ function configurarAccionesDelPedido(tarjetaPedido, pedido) {
   tarjetaPedido
     .querySelector('[data-historial-pedido]')
     .addEventListener('click', () => mostrarHistorialDelPedido(pedido));
-  tarjetaPedido.querySelector('[data-chat-pedido]').addEventListener('click', () => {
+  const botonChat = tarjetaPedido.querySelector('[data-chat-pedido]');
+  botonChat.hidden = esPerfilActual(PERFILES.cafeteria);
+  botonChat.addEventListener('click', () => {
     estadoInterfaz.pedidoRelacionadoConChat = pedido.identificador;
     navegarAVista('mensajes');
   });

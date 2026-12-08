@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { cerrarConexiones, consultarUno } from './db.js';
+import { cerrarSupabase } from './supabase.js';
 import { Enrutador } from './enrutador.js';
 import { ErrorApi, traducirError } from './errores.js';
 import { leerToken } from './seguridad.js';
@@ -18,6 +19,7 @@ import { registrar as rutasCatalogo } from './rutas/catalogo.js';
 import { registrar as rutasPedidos } from './rutas/pedidos.js';
 import { registrar as rutasUsuarios } from './rutas/usuarios.js';
 import { registrar as rutasDiagnostico } from './rutas/diagnostico.js';
+import { registrar as rutasConectividad } from './rutas/conectividad.js';
 
 const CARPETA_FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend');
 const LIMITE_CUERPO = 1024 * 1024;
@@ -28,7 +30,7 @@ const TIPOS_MIME = {
 };
 
 const enrutador = new Enrutador();
-[rutasAuth, rutasCatalogo, rutasPedidos, rutasUsuarios, rutasReportes, rutasDiagnostico].forEach(registrar => registrar(enrutador));
+[rutasAuth, rutasCatalogo, rutasPedidos, rutasUsuarios, rutasReportes, rutasDiagnostico, rutasConectividad].forEach(registrar => registrar(enrutador));
 enrutador.get('/api', {}, async () => ({ nombre: 'Bison Delivery API', rutas: enrutador.listar() }));
 
 function enviar(respuesta, estado, cuerpo, encabezados = {}) {
@@ -156,6 +158,7 @@ for (const senal of ['SIGINT', 'SIGTERM']) {
   process.on(senal, async () => {
     servidor.close();
     await cerrarConexiones();
+    await cerrarSupabase();
     process.exit(0);
   });
 }

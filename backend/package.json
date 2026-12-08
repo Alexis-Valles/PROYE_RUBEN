@@ -10,12 +10,15 @@
     "dev": "node --watch --env-file-if-exists=.env src/servidor.js",
     "verificar": "node scripts/verificar-sintaxis.js",
     "prueba": "node --env-file-if-exists=.env scripts/prueba-flujo.js",
-    "hash": "node scripts/generar-hash.js"
+    "hash": "node scripts/generar-hash.js",
+    "supabase:instalar": "node --env-file-if-exists=.env scripts/instalar-supabase.js",
+    "supabase:probar": "node --env-file-if-exists=.env scripts/probar-procedural-supabase.js"
   },
   "engines": {
     "node": ">=22.9"
   },
   "dependencies": {
-    "mysql2": "^3.11.0"
+    "mysql2": "^3.11.0",
+    "pg": "^8.23.1"
   }
 }

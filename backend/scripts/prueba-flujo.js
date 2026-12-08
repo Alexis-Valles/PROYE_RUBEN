@@ -160,5 +160,14 @@ comprobar('BD niega a cafetería borrar historial y permite editar precios',
   !fila('cafeteria').borrar_historial.permitido && fila('cafeteria').editar_precios.permitido);
 comprobar('BD permite todo al admin', Object.values(fila('admin')).every(prueba => prueba.permitido));
 
+// ---------- Conectividad (MySQL + Supabase opcional) ----------
+const conectividad = await api('/conectividad');
+comprobar('Conectividad: MySQL responde', conectividad.estado === 200 && conectividad.datos.mysql?.ok === true);
+if (conectividad.datos.supabase?.ok) {
+  comprobar('Conectividad: Supabase devuelve el mismo catálogo que MySQL', conectividad.datos.coinciden === true);
+} else {
+  console.log(`⚠ Supabase no disponible (aviso, no fallo): ${conectividad.datos.supabase?.error ?? 'sin respuesta'}`);
+}
+
 console.log(fallos ? `\n${fallos} comprobaciones fallaron` : '\nTodas las comprobaciones pasaron');
 process.exit(fallos ? 1 : 0);

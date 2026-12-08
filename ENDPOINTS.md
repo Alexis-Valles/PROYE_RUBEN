@@ -14,6 +14,10 @@ Base: `http://localhost:3000/api`. Todas las respuestas son JSON (excepto el CSV
 | 401 | sesión | token vencido o cuenta desactivada |
 | 403 | rol de la app o `privilegios del rol de BD` | estudiante creando productos |
 | 409 | `regla de negocio en la BD (SIGNAL)`, `restricción UNIQUE`, `llave foránea` | stock insuficiente, transición no permitida |
+| 502 | `supabase` | error devuelto por PostgreSQL/Supabase |
+| 503 | `conexión a Supabase` | Supabase no configurado o inalcanzable |
+
+Los 502 y 503 de Supabase solo ocurren dentro del bloque `supabase` de `/conectividad` (como `{ "ok": false, "error": "…" }`): MySQL nunca se ve afectado y la ruta responde 200 igual.
 
 En PowerShell, los ejemplos se pueden correr así (ajusta el método, la ruta y el cuerpo):
 
@@ -31,10 +35,26 @@ Invoke-RestMethod "$api/pedidos" -Headers @{ Authorization = "Bearer $t" }
 |--------|------|--------|----------|
 | GET | `/salud` | público | Versión de MySQL, cuenta (`bison_publico`) y rol activo (`rol_publico`) |
 | GET | `/diagnostico/privilegios` | admin | Ejecuta las mismas operaciones con cada cuenta `bison_*` y muestra cuáles permite o niega la BD |
+| GET | `/conectividad?categoria=` | público | Ejecuta la misma consulta sobre `v_catalogo` en MySQL (`?`) y en Supabase/PostgreSQL (`$1`) y compara las filas |
 
 ```http
 GET /api/salud
 → 200 { "ok": true, "version": "8.0.45", "usuario_bd": "bison_publico@localhost", "rol_bd": "`rol_publico`@`%`", "base_datos": "cafeteria_tec2" }
+
+GET /api/conectividad
+→ 200 { "mysql":    { "ok": true, "motor": "MySQL", "version": "8.0.45", "usuario": "bison_publico@localhost", "ms": 1,
+                      "sql": "SELECT id_producto, nombre, precio FROM v_catalogo WHERE (? IS NULL OR id_categoria = ?) ORDER BY id_producto",
+                      "filas": [ { "id_producto": 1, "nombre": "…", "precio": … }, … 7 filas ] },
+        "supabase": { "ok": true, "motor": "PostgreSQL (Supabase)", "version": "PostgreSQL 17.12 …", "usuario": "bison_lectura", "ms": 170,
+                      "sql": "SELECT id_producto, nombre, precio FROM v_catalogo WHERE ($1::int IS NULL OR id_categoria = $1) ORDER BY id_producto",
+                      "filas": [ … 7 filas ] },
+        "coinciden": true }
+
+GET /api/conectividad?categoria=2
+→ 200 { "mysql": { …, "filas": [ … 1 fila ] }, "supabase": { …, "filas": [ … 1 fila ] }, "coinciden": true }
+
+GET /api/conectividad          (sin variables SUPABASE_*)
+→ 200 { "mysql": { "ok": true, … }, "supabase": { "ok": false, "error": "Supabase no está configurado (variables SUPABASE_* en backend/.env)" }, "coinciden": false }
 ```
 
 ## Autenticación
@@ -179,10 +199,13 @@ GET /api/reportes/resumen
 
 ## Guion sugerido para la demo (15 min)
 
+Antes de la demo: reinstalar MySQL con `database\instalar.ps1` (y opcionalmente `npm run supabase:instalar` y `npm run supabase:probar` dentro de `backend`).
+
 1. **(1 min)** `GET /api/salud` y la tabla de privilegios en **Reportes** como admin: la BD niega a cada rol lo que no le corresponde.
 2. **(3 min)** Estudiante (Alex): catálogo, carrito, pedido a domicilio. Luego un pedido de 10 Combo Bison: la BD responde con el SIGNAL y hace ROLLBACK.
 3. **(3 min)** Cafetería (Elena): acepta y marca como listo. Intenta "camino" y la BD lo rechaza. Rechaza otro pedido y el inventario regresa.
 4. **(2 min)** Repartidor (Diego): acepta la entrega, la pone en camino y la entrega. El pago queda en `pagado`.
 5. **(1 min)** Estudiante: califica el pedido. Abre **Historial** (trigger) y la campana de notificaciones.
 6. **(2 min)** Admin: desactiva a un usuario y muestra que pierde la sesión. Reportes y CSV.
-7. **(3 min)** En MySQL Workbench: `consultas_demo.sql` (vistas, `SHOW TRIGGERS`, `SHOW GRANTS`, transacción manual con ROLLBACK).
+7. **(1 min)** Conectividad: como admin en **Reportes**, la tarjeta *MySQL y Supabase* ejecuta la misma consulta con `?` y con `$1` y devuelve el mismo resultado. Opcional: correr `npm run supabase:probar` para mostrar los mismos SP y triggers funcionando en PL/pgSQL, o abrir en Supabase el esquema `cafeteria_tec2` (Database → Functions y Triggers).
+8. **(2 min)** En MySQL Workbench: `consultas_demo.sql` (vistas, `SHOW TRIGGERS`, `SHOW GRANTS`, transacción manual con ROLLBACK).

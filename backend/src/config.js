@@ -27,6 +27,23 @@ function permitirLlavePublica() {
   return ['localhost', '127.0.0.1', '::1'].includes(hostBd);
 }
 
+/** Supabase (PostgreSQL): SGBD adicional de solo lectura. Sin credenciales por defecto. */
+function configSupabase() {
+  const usuarioBase = entorno.SUPABASE_USER?.trim() ?? '';
+  const tenant = entorno.SUPABASE_TENANT?.trim() ?? '';
+  return {
+    configurado: Boolean(entorno.SUPABASE_HOST?.trim() && entorno.SUPABASE_PASS),
+    host: entorno.SUPABASE_HOST?.trim() ?? '',
+    puerto: Number(entorno.SUPABASE_PORT ?? 5432),
+    nombre: entorno.SUPABASE_DB?.trim() || 'postgres',
+    esquema: entorno.SUPABASE_SCHEMA?.trim() || 'cafeteria_tec2',
+    // El pooler de Supabase identifica el proyecto con el sufijo .tenant
+    usuario: tenant ? `${usuarioBase}.${tenant}` : usuarioBase,
+    contrasena: entorno.SUPABASE_PASS ?? '',
+    ssl: entorno.SUPABASE_SSL?.trim().toLowerCase() === 'false' ? false : { rejectUnauthorized: false },
+  };
+}
+
 export const config = {
   puerto: Number(entorno.PORT ?? 3000),
   bd: {
@@ -42,6 +59,7 @@ export const config = {
     repartidor: cuenta('repartidor', 'Bison_Repartidor_2026!'),
     admin: cuenta('admin', 'Bison_Admin_2026!'),
   },
+  supabase: configSupabase(),
   token: {
     secreto: entorno.TOKEN_SECRET ?? 'cambia-este-secreto',
     horas: 8,
