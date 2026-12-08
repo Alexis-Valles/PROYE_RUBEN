@@ -1,7 +1,7 @@
 /**
- * Navegación entre vistas, menú por perfil y cambio de perfil de demostración.
- * Depende de: utilidades.js, estado-aplicacion.js y de las funciones de representación
- * de cada vista (catalogo.js, pedidos.js, administracion.js, etc.).
+ * Navegación entre vistas, menú por perfil, acceso rápido de demostración y refresco periódico.
+ * Depende de: utilidades.js, estado-aplicacion.js, perfil-y-acceso.js (iniciarSesion) y de las
+ * funciones de representación de cada vista (catalogo.js, pedidos.js, administracion.js, etc.).
  */
 
 /** Vistas que comparten una misma sección <section id="vista-…"> del HTML. */
@@ -9,6 +9,9 @@ const PANTALLA_POR_VISTA = {
   favoritos: 'catalogo',
   historial: 'pedidos',
 };
+
+/** Vistas que el refresco periódico vuelve a pedir a la API. */
+const VISTAS_CON_ACTUALIZACION = ['pedidos', 'historial', 'panel', 'reportes', 'calificaciones'];
 
 /** Función que dibuja cada vista. Se resuelve al llamarla, cuando todos los scripts ya cargaron. */
 function obtenerRepresentacionDeVista(nombreVista) {
@@ -57,7 +60,7 @@ function representarNavegacion() {
 
   const usuarioActual = obtenerUsuarioActual();
   obtenerElemento('nombre-cabecera').textContent = usuarioActual.nombre;
-  obtenerElemento('perfil-cabecera').textContent = estadoAplicacion.perfilActual;
+  obtenerElemento('perfil-cabecera').textContent = estadoAplicacion.sesion ? estadoAplicacion.perfilActual : 'Sin sesión';
   obtenerElemento('iniciales-perfil').textContent = obtenerIniciales(usuarioActual.nombre);
 }
 
@@ -84,12 +87,13 @@ function obtenerIniciales(nombreCompleto) {
 }
 
 /**
- * Muestra una vista permitida para el perfil actual (o la inicial si no lo está).
- * Conserva la búsqueda y el carrito.
+ * Muestra una vista permitida para el perfil actual (o la inicial si no lo está) y pide a la
+ * API los datos que necesita. Conserva la búsqueda y el carrito.
  * @param {string} nombreVista
  * @param {boolean} actualizarDireccion Si debe reflejar la vista en el hash de la URL.
+ * @param {boolean} omitirCatalogo Si el catálogo ya se cargó justo antes (arranque) y no debe repetirse.
  */
-function navegarAVista(nombreVista, actualizarDireccion = true) {
+function navegarAVista(nombreVista, actualizarDireccion = true, omitirCatalogo = false) {
   const vistasPermitidas = obtenerVistasPermitidas();
   const vistaDestino = vistasPermitidas.includes(nombreVista) ? nombreVista : vistasPermitidas[0];
   estadoInterfaz.vistaActual = vistaDestino;
@@ -113,6 +117,36 @@ function navegarAVista(nombreVista, actualizarDireccion = true) {
 
   representarNavegacion();
   representarPantallaActual();
+  cargarDatosDeVista(vistaDestino, { omitirCatalogo });
+}
+
+/**
+ * Trae de la API lo que necesita la vista y la vuelve a dibujar.
+ * @param {string} nombreVista
+ * @param {{esRefresco?: boolean, omitirCatalogo?: boolean}} opciones `esRefresco`: llamada del
+ *   refresco periódico (no repite los privilegios); `omitirCatalogo`: el catálogo ya está cargado.
+ */
+async function cargarDatosDeVista(nombreVista, { esRefresco = false, omitirCatalogo = false } = {}) {
+  try {
+    if (!omitirCatalogo && ['catalogo', 'favoritos', 'productos'].includes(nombreVista)) await cargarCatalogo();
+    if (['pedidos', 'historial', 'calificaciones'].includes(nombreVista)) await cargarPedidos();
+    if (nombreVista === 'usuarios') await cargarUsuarios();
+    if (['panel', 'reportes'].includes(nombreVista)) await cargarReporte({ incluirPrivilegios: !esRefresco });
+    if (nombreVista === estadoInterfaz.vistaActual) representarPantallaActual();
+    representarCarrito();
+  } catch (error) {
+    mostrarNotificacion(error.message);
+  }
+}
+
+/** Refresca cada pocos segundos las vistas que cambian por acciones de otros perfiles. */
+function iniciarActualizacionPeriodica() {
+  window.setInterval(() => {
+    if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+    if (VISTAS_CON_ACTUALIZACION.includes(estadoInterfaz.vistaActual) && estadoAplicacion.sesion) {
+      cargarDatosDeVista(estadoInterfaz.vistaActual, { esRefresco: true });
+    }
+  }, INTERVALO_ACTUALIZACION_MS);
 }
 
 /** El panel de carrito solo aparece para estudiantes en el catálogo o en favoritos. */
@@ -130,18 +164,24 @@ function esVistaDeCatalogo() {
   return ['catalogo', 'favoritos'].includes(estadoInterfaz.vistaActual);
 }
 
-function manejarCambioDePerfil(perfilSeleccionado) {
+/**
+ * El selector de perfil hace un inicio de sesión rápido con la cuenta de demostración de ese perfil.
+ * Sin cuenta de demostración (ACCESOS_DEMO borrado) abre el formulario de acceso.
+ */
+async function manejarCambioDePerfil(perfilSeleccionado) {
   cerrarDialogoActual();
-  const usuarioDelPerfil =
-    estadoAplicacion.usuarios.find((usuario) => usuario.perfil === perfilSeleccionado && usuario.activo) ||
-    USUARIOS_INICIALES.find((usuario) => usuario.perfil === perfilSeleccionado);
-
-  estadoAplicacion.perfilActual = perfilSeleccionado;
-  estadoAplicacion.identificadorUsuario = usuarioDelPerfil.identificador;
-  estadoAplicacion.sesionSimulada = false;
-  estadoInterfaz.pedidoRelacionadoConChat = null;
-  guardarEstadoDeAplicacion();
-  navegarAVista(obtenerVistaInicialDelPerfil(perfilSeleccionado));
+  const acceso = ACCESOS_DEMO[perfilSeleccionado];
+  if (!acceso) {
+    representarNavegacion();
+    abrirFormularioDeAcceso();
+    return;
+  }
+  try {
+    await iniciarSesion(acceso.correo, acceso.contrasena);
+  } catch (error) {
+    representarNavegacion();
+    mostrarErrorApi('No se pudo iniciar sesión', error);
+  }
 }
 
 /** Acciones genéricas lanzadas desde botones con atributo data-accion. */
@@ -151,13 +191,12 @@ function obtenerAccionesGenerales() {
     'crear-producto': () => abrirFormularioProducto(),
     'crear-usuario': abrirFormularioUsuario,
     acceso: abrirFormularioDeAcceso,
-    notificaciones: () =>
-      mostrarAviso('Sin notificaciones', 'Estado del pedido disponible en la sección de pedidos.'),
+    notificaciones: mostrarNotificacionesDelUsuario,
     ayuda: () =>
       mostrarAviso(
         'Ayuda y soporte',
         'Entregas únicamente dentro del campus. Pago en efectivo al recibir o recoger. ' +
-          'Puntos de entrega ilustrativos. El chat está disponible en Mensajes.',
+          'Puntos de entrega ilustrativos. El chat de Mensajes es simulado.',
       ),
   };
 }
@@ -182,5 +221,10 @@ function registrarEventosDeNavegacion() {
     selectorPerfil.addEventListener('change', (eventoCambio) => manejarCambioDePerfil(eventoCambio.target.value));
   });
 
-  window.addEventListener('hashchange', () => navegarAVista(location.hash.slice(1), false));
+  window.addEventListener('hashchange', () => {
+    const vista = location.hash.slice(1);
+    // Ignora los hashes que no son vistas del perfil (p. ej. el enlace «Ir al contenido»).
+    if (!obtenerVistasPermitidas().includes(vista)) return;
+    navegarAVista(vista, false);
+  });
 }

@@ -1,6 +1,7 @@
 /**
- * Utilidades de interfaz compartidas: acceso al DOM, formatos, notificaciones y diálogos.
- * Depende de: configuracion.js, almacenamiento-local.js, estado-aplicacion.js
+ * Utilidades de interfaz compartidas: acceso al DOM, formatos, notificaciones, diálogos
+ * y llamadas a la API con manejo de errores.
+ * Depende de: configuracion.js, almacenamiento-local.js, api.js, estado-aplicacion.js
  */
 
 const FORMATO_MONEDA = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
@@ -56,11 +57,36 @@ function asignarImagenLocal(elementoImagen, producto) {
 
 /* ---------- Persistencia ---------- */
 
-/** Guarda el estado y avisa si el navegador no permite persistirlo. */
+/** Guarda solo las preferencias de la interfaz y avisa si el navegador no permite persistirlas. */
 function guardarEstadoDeAplicacion() {
-  if (!guardarDatosEnAlmacenamientoLocal(estadoAplicacion)) {
-    mostrarNotificacion('Almacenamiento local no disponible. Los cambios se conservarán solo en esta sesión.');
+  const preferencias = {};
+  Object.keys(PREFERENCIAS_INICIALES).forEach((clave) => {
+    preferencias[clave] = estadoAplicacion[clave];
+  });
+  if (!guardarDatosEnAlmacenamientoLocal(preferencias)) {
+    mostrarNotificacion('Almacenamiento local no disponible. El carrito se conservará solo en esta sesión.');
   }
+}
+
+/* ---------- API ---------- */
+
+/** Llama a la API y cierra la sesión local si el servidor responde 401 (token vencido o inválido). */
+async function ejecutarApi(ruta, opciones) {
+  try {
+    return await llamarApi(ruta, opciones);
+  } catch (error) {
+    if (error.estado === 401 && estadoAplicacion.sesion) {
+      cerrarSesionLocal();
+      mostrarNotificacion(error.message);
+    }
+    throw error;
+  }
+}
+
+/** Muestra un error de la API como aviso, indicando el origen (BD o servidor) si lo informa. */
+function mostrarErrorApi(titulo, error) {
+  const origen = error.origen ? `\n\nOrigen: ${error.origen}.` : '';
+  mostrarAviso(titulo, `${error.message}${origen}`);
 }
 
 /* ---------- Notificaciones ---------- */

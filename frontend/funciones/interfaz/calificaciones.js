@@ -1,5 +1,5 @@
 /**
- * Calificaciones de pedidos entregados: formulario del estudiante y listado.
+ * Calificaciones de pedidos entregados: formulario del estudiante y listado (reseñas de la API).
  * Depende de: utilidades.js, estado-aplicacion.js, interfaz/pedidos.js
  */
 
@@ -10,20 +10,23 @@ function abrirFormularioCalificacion(pedido) {
   abrirDialogo('dialogo-calificacion');
 }
 
-function manejarEnvioDelFormularioCalificacion(eventoFormulario) {
+/** POST /pedidos/:id/resena: la base de datos valida que el pedido esté entregado y sea del estudiante. */
+async function manejarEnvioDelFormularioCalificacion(eventoFormulario) {
   eventoFormulario.preventDefault();
-  const pedido = buscarPedido(estadoInterfaz.identificadorPedidoCalificado);
-  if (!pedido || pedido.estado !== 'entregado') return;
-
-  pedido.calificacion = {
-    estrellas: Number(obtenerElemento('estrellas-calificacion').value),
-    resena: obtenerElemento('resena-calificacion').value.trim(),
-    fecha: new Date().toISOString(),
-  };
-  guardarEstadoDeAplicacion();
-  cerrarDialogoActual();
-  representarPedidos();
-  mostrarNotificacion('Calificación guardada');
+  try {
+    await ejecutarApi(`/pedidos/${estadoInterfaz.identificadorPedidoCalificado}/resena`, {
+      metodo: 'POST',
+      cuerpo: {
+        calificacion: Number(obtenerElemento('estrellas-calificacion').value),
+        comentario: obtenerElemento('resena-calificacion').value.trim(),
+      },
+    });
+    cerrarDialogoActual();
+    await recargarPedidos();
+    mostrarNotificacion('Calificación guardada');
+  } catch (error) {
+    mostrarErrorApi('No se pudo guardar la calificación', error);
+  }
 }
 
 function representarCalificaciones() {
@@ -36,7 +39,7 @@ function representarCalificaciones() {
 
 function crearTarjetaDeCalificacion(pedido) {
   const tarjeta = clonarPlantilla('plantilla-calificacion');
-  asignarTexto(tarjeta, 'h2', `Pedido ${pedido.identificador}`);
+  asignarTexto(tarjeta, 'h2', `Pedido #${pedido.identificador} · ${pedido.nombreEstudiante}`);
   asignarTexto(tarjeta, 'strong', `${pedido.calificacion.estrellas}/5`);
   asignarTexto(tarjeta, 'p', pedido.calificacion.resena || 'Sin reseña');
   asignarFecha(tarjeta.querySelector('time'), pedido.calificacion.fecha);

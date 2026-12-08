@@ -486,6 +486,17 @@
   accent-color: var(--purpura);
 }
 
+/* Tablas de las vistas v_reporte_* y matriz de privilegios (vista «Reportes») */
+.reportes-detalle {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.reportes-detalle h2 {
+  margin-bottom: 16px;
+}
+
 /* ==========================================================================
    Pedidos
    ========================================================================== */
