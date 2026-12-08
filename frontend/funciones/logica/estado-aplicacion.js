@@ -39,6 +39,7 @@ function crearEstadoAplicacion() {
     productos: [],
     categorias: [],
     ubicaciones: [],
+    costoEntrega: 0,
     pedidos: [],
     usuarios: [],
     reporte: null,
@@ -109,16 +110,19 @@ function esPerfilOperador() {
 
 /* ---------- Carga de datos desde la API ---------- */
 
-/** Trae productos, categorías y puntos de entrega, y depura el carrito y la selección. */
+/** Trae productos, categorías, puntos de entrega y costo de envío, y depura el carrito y la selección. */
 async function cargarCatalogo() {
-  const [productos, categorias, ubicaciones] = await Promise.all([
+  const [productos, categorias, ubicaciones, metodosEntrega] = await Promise.all([
     ejecutarApi('/productos'),
     ejecutarApi('/categorias'),
     ejecutarApi('/ubicaciones'),
+    ejecutarApi('/metodos-entrega'),
   ]);
   estadoAplicacion.productos = productos.map(productoDesdeApi);
   estadoAplicacion.categorias = categorias.map(categoriaDesdeApi);
   estadoAplicacion.ubicaciones = ubicaciones.map(ubicacionDesdeApi);
+  const envio = metodosEntrega.find((metodo) => metodo.nombre === MODALIDADES_ENTREGA.entrega);
+  estadoAplicacion.costoEntrega = Number(envio?.costo_envio ?? 0);
 
   const ubicacionVigente = estadoAplicacion.ubicaciones.some(
     (ubicacion) => ubicacion.identificador === estadoAplicacion.idUbicacion,

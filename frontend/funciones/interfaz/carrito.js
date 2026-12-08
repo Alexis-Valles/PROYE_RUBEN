@@ -8,7 +8,7 @@ function obtenerResumenDelCarrito() {
     estadoAplicacion.productos,
     estadoAplicacion.carrito,
     estadoAplicacion.modalidadEntrega,
-    COSTO_ENTREGA_DEMOSTRACION,
+    estadoAplicacion.costoEntrega,
   );
 }
 
@@ -137,6 +137,7 @@ function mostrarConfirmacionDelPedido() {
       return elementoResumen;
     }),
   );
+  obtenerElemento('costo-envio-confirmacion').textContent = formatearMoneda(estadoAplicacion.costoEntrega);
   obtenerElemento('total-confirmacion').textContent = formatearMonedaConDivisa(resumenCarrito.totalPedido);
   abrirDialogo('dialogo-confirmacion');
 }

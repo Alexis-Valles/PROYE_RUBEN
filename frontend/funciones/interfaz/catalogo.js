@@ -12,7 +12,12 @@ function representarVistaCatalogo() {
 
 function representarCategorias() {
   const contenedorCategorias = obtenerElemento('lista-categorias');
-  const nombresCategorias = [CATEGORIA_TODAS, ...estadoAplicacion.categorias.map((categoria) => categoria.nombre)];
+  // Solo las categorías que tienen algún producto en el menú.
+  const conProductos = new Set(obtenerProductosDelMenu().map((producto) => producto.categoria));
+  const nombresCategorias = [
+    CATEGORIA_TODAS,
+    ...estadoAplicacion.categorias.map((categoria) => categoria.nombre).filter((nombre) => conProductos.has(nombre)),
+  ];
   contenedorCategorias.replaceChildren(...nombresCategorias.map(crearBotonDeCategoria));
 }
 
@@ -61,11 +66,16 @@ function obtenerTextoTiempoDelProducto(producto) {
   return quedanPocas ? `${producto.preparacion} · quedan ${producto.existencias}` : producto.preparacion;
 }
 
+/** Los productos desactivados por la cafetería no salen en el menú; los agotados sí, marcados. */
+function obtenerProductosDelMenu() {
+  return estadoAplicacion.productos.filter((producto) => producto.marcadoDisponible || producto.existencias === 0);
+}
+
 function obtenerProductosFiltrados() {
   const terminoBusqueda = obtenerElemento('busqueda-productos').value.trim().toLocaleLowerCase('es');
   const { categoriaSeleccionada, vistaActual } = estadoInterfaz;
 
-  return estadoAplicacion.productos.filter((producto) => {
+  return obtenerProductosDelMenu().filter((producto) => {
     const coincideCategoria =
       categoriaSeleccionada === CATEGORIA_TODAS || producto.categoria === categoriaSeleccionada;
     const coincideBusqueda = producto.nombre.toLocaleLowerCase('es').includes(terminoBusqueda);
