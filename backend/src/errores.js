@@ -1,7 +1,12 @@
 /**
- * Traduce errores de MySQL/MariaDB a respuestas HTTP con mensajes claros.
- * Los SIGNAL de los procedimientos y triggers llegan con su MESSAGE_TEXT.
+ * Traduce errores de la BD a respuestas HTTP con mensajes claros.
+ * Los SIGNAL (MySQL) o RAISE EXCEPTION (PostgreSQL) de los procedimientos y
+ * triggers llegan con su mensaje. bd/postgres.js convierte las SQLSTATE de
+ * PostgreSQL al errno de MySQL equivalente, así que esta tabla sirve para los dos.
  */
+import { config } from './config.js';
+
+const EN_SUPABASE = config.motor === 'supabase';
 export class ErrorApi extends Error {
   constructor(estado, mensaje, origen = 'api') {
     super(mensaje);
@@ -35,9 +40,13 @@ export function traducirError(error) {
   if (conocido) {
     const [estado, origen] = conocido;
     const mensaje = error.errno === 1044
-      ? 'La cuenta de BD de la API no tiene acceso a la base de datos. Revisa que el rol esté concedido y activo, o reinstala con instalar.ps1.'
+      ? (EN_SUPABASE
+        ? 'La base de datos de Supabase indicada en SUPABASE_DB no existe.'
+        : 'La cuenta de BD de la API no tiene acceso a la base de datos. Revisa que el rol esté concedido y activo, o reinstala con instalar.ps1.')
       : estado === 503
-      ? 'La API no pudo autenticarse en MySQL. Revisa backend/.env y que database/cafeteria_tec2.sql se haya ejecutado.'
+      ? (EN_SUPABASE
+        ? 'La API no pudo autenticarse en Supabase. Revisa SUPABASE_HOST, SUPABASE_TENANT y SUPABASE_APP_PASS en backend/.env, y que npm run supabase:instalar se haya ejecutado.'
+        : 'La API no pudo autenticarse en MySQL. Revisa backend/.env y que database/cafeteria_tec2.sql se haya ejecutado.')
       : error.sqlMessage || error.message;
     return new ErrorApi(estado, mensaje, origen);
   }
@@ -49,7 +58,9 @@ export function traducirError(error) {
     );
   }
   if (['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT'].includes(error?.code)) {
-    return new ErrorApi(503, 'No hay conexión con el servidor MySQL.', 'conexión');
+    return new ErrorApi(503, EN_SUPABASE
+      ? 'No hay conexión con Supabase. Revisa SUPABASE_HOST y tu conexión a internet.'
+      : 'No hay conexión con el servidor MySQL.', 'conexión');
   }
   console.error('[api] Error no controlado:', error);
   return new ErrorApi(500, 'Error interno del servidor', 'api');

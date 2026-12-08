@@ -160,13 +160,17 @@ comprobar('BD niega a cafetería borrar historial y permite editar precios',
   !fila('cafeteria').borrar_historial.permitido && fila('cafeteria').editar_precios.permitido);
 comprobar('BD permite todo al admin', Object.values(fila('admin')).every(prueba => prueba.permitido));
 
-// ---------- Conectividad (MySQL + Supabase opcional) ----------
+// ---------- Conectividad (motor principal + el otro, opcional) ----------
 const conectividad = await api('/conectividad');
-comprobar('Conectividad: MySQL responde', conectividad.estado === 200 && conectividad.datos.mysql?.ok === true);
-if (conectividad.datos.supabase?.ok) {
-  comprobar('Conectividad: Supabase devuelve el mismo catálogo que MySQL', conectividad.datos.coinciden === true);
+const enSupabase = String(salud.datos.motor ?? '').includes('Supabase');
+const [principal, secundario] = enSupabase ? ['supabase', 'mysql'] : ['mysql', 'supabase'];
+const nombres = { mysql: 'MySQL', supabase: 'Supabase' };
+comprobar(`Conectividad: ${nombres[principal]} (principal) responde`,
+  conectividad.estado === 200 && conectividad.datos[principal]?.ok === true, JSON.stringify(conectividad.datos));
+if (conectividad.datos[secundario]?.ok) {
+  comprobar('Conectividad: MySQL y Supabase devuelven el mismo catálogo', conectividad.datos.coinciden === true);
 } else {
-  console.log(`⚠ Supabase no disponible (aviso, no fallo): ${conectividad.datos.supabase?.error ?? 'sin respuesta'}`);
+  console.log(`⚠ ${nombres[secundario]} no disponible (aviso, no fallo): ${conectividad.datos[secundario]?.error ?? 'sin respuesta'}`);
 }
 
 console.log(fallos ? `\n${fallos} comprobaciones fallaron` : '\nTodas las comprobaciones pasaron');

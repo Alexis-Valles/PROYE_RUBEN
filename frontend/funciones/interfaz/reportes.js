@@ -174,7 +174,7 @@ function crearTarjetaDeConectividad(conectividad) {
   motores.forEach((motor) => {
     const fila = cuerpo.insertRow();
     if (motor.ok === false) {
-      fila.insertCell().textContent = 'PostgreSQL (Supabase)';
+      fila.insertCell().textContent = motor.motor ?? 'PostgreSQL (Supabase)';
       const celdaError = fila.insertCell();
       celdaError.colSpan = columnas.length - 1;
       celdaError.textContent = `No disponible: ${motor.error}`;

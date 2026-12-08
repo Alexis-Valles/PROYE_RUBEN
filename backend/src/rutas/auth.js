@@ -46,13 +46,13 @@ export function registrar(enrutador) {
     const hash = generarHash(contrasena);
 
     const idUsuario = await transaccion('publico', 'READ COMMITTED', async conexion => {
-      const [resultado] = await conexion.execute(
+      const id = await conexion.insertar(
         'INSERT INTO usuario (nombres, apellidos, correo, contrasena_hash) VALUES (?, ?, ?, ?)',
-        [nombres, apellidos, correo, hash]);
-      await conexion.execute(
+        [nombres, apellidos, correo, hash], 'id_usuario');
+      await conexion.consultar(
         'INSERT INTO estudiante (id_usuario, numero_control, carrera, semestre) VALUES (?, ?, ?, 1)',
-        [resultado.insertId, numeroControl, carrera]);
-      return resultado.insertId;
+        [id, numeroControl, carrera]);
+      return id;
     }).catch(error => {
       if (error.errno === 1062) throw new ErrorApi(409, 'El correo o número de control ya está registrado', 'restricción UNIQUE');
       throw error;

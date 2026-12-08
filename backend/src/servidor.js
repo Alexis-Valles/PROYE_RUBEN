@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { cerrarConexiones, consultarUno } from './db.js';
+import { cerrarConexiones, consultarUno, NOMBRE_MOTOR } from './db.js';
 import { cerrarSupabase } from './supabase.js';
 import { Enrutador } from './enrutador.js';
 import { ErrorApi, traducirError } from './errores.js';
@@ -151,7 +151,10 @@ const servidor = http.createServer(async (solicitud, respuesta) => {
 
 servidor.listen(config.puerto, () => {
   console.log(`Bison Delivery listo en http://localhost:${config.puerto}`);
-  console.log(`API: http://localhost:${config.puerto}/api · BD ${config.bd.nombre}@${config.bd.host}:${config.bd.puerto}`);
+  const destino = config.motor === 'supabase'
+    ? `esquema ${config.supabase.esquema}@${config.supabase.host || '(falta SUPABASE_HOST)'}`
+    : `${config.bd.nombre}@${config.bd.host}:${config.bd.puerto}`;
+  console.log(`API: http://localhost:${config.puerto}/api · BD ${NOMBRE_MOTOR}: ${destino}`);
 });
 
 for (const senal of ['SIGINT', 'SIGTERM']) {

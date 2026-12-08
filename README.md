@@ -3,9 +3,8 @@
 App de pedidos de la cafetería del campus ITCH II.
 Proyecto final de Taller de Bases de Datos (SCA-1025), Prof. Rubén Hernández.
 
-- **Base de datos:** MySQL 8.0.16+ o MariaDB 10.4+, esquema `cafeteria_tec2` (25 tablas)
-- **SGBD adicional:** Supabase (PostgreSQL 17), mismo esquema y datos, de solo lectura (ver [MySQL y Supabase](#mysql-y-supabase))
-- **Backend:** Node.js 22.9+ con el driver `mysql2` (y `pg` para Supabase), API REST en `backend/`
+- **Base de datos:** MySQL 8.0.16+ / MariaDB 10.4+ **o** Supabase (PostgreSQL 17), esquema `cafeteria_tec2` (25 tablas). Se elige con `DB_MOTOR` en `backend/.env` (ver [MySQL y Supabase](#mysql-y-supabase))
+- **Backend:** Node.js 22.9+ con los drivers `mysql2` y `pg`, API REST en `backend/`
 - **Frontend:** HTML, CSS y JavaScript sin frameworks en `frontend/`, servido por el backend
 
 ```
@@ -16,13 +15,16 @@ database/
   instalar.ps1         ejecuta los dos scripts pidiendo la contraseña de root una vez
   PROYE_RUBEN1.txt     transcript original de MySQL Shell (solo referencia)
   postgres/
-    cafeteria_tec2.sql   versión PostgreSQL: DDL, 25 tablas y 13 vistas (sin roles de aplicación)
+    cafeteria_tec2.sql   versión PostgreSQL: DDL, 25 tablas y 13 vistas
     seed.sql             los mismos datos que el seed de MySQL
     procedural.sql       funciones, procedimientos y triggers portados a PL/pgSQL
+    roles.sql            los 5 roles de la app con los mismos privilegios que en MySQL
 backend/
   src/servidor.js      servidor HTTP: /api/* y archivos de frontend/
-  src/db.js            pools por rol, consultas preparadas y transacciones
-  src/supabase.js      pool `pg` hacia Supabase (solo lectura)
+  src/db.js            elige el motor según DB_MOTOR (mysql o supabase)
+  src/bd/mysql.js      mysql2: pools por rol, consultas preparadas, transacciones y CALL
+  src/bd/postgres.js   pg: lo mismo contra Supabase (SET ROLE por conexión)
+  src/supabase.js      pool `pg` de solo lectura (conectividad cuando el motor es MySQL)
   src/rutas/*.js       auth, catálogo, pedidos, usuarios, reportes, diagnóstico, conectividad
   scripts/             verificar sintaxis, prueba de punta a punta, generar hash, instalar-supabase.js, probar-procedural-supabase.js
 frontend/
@@ -32,6 +34,8 @@ index.html             redirige a frontend/ (entrada de GitHub Pages)
 ```
 
 ## Cómo correrlo
+
+Estos pasos usan MySQL local. Para usar Supabase como base principal, sigue [Usar Supabase como base principal](#usar-supabase-como-base-principal) en lugar de los pasos 1 y 2.
 
 ### 1. Instalar la base de datos
 
@@ -102,23 +106,31 @@ GitHub Pages solo sirve archivos estáticos, no puede correr el backend ni MySQL
 
 ## MySQL y Supabase
 
-| Motor | Papel |
-|-------|-------|
-| **MySQL 8** | Base principal y fuente de verdad. Toda la lógica del temario (SP, triggers, funciones, roles y privilegios, transacciones) y la app entera usan MySQL. |
-| **Supabase (PostgreSQL 17)** | El mismo esquema `cafeteria_tec2` y los mismos datos, solo lectura. Sirve para demostrar la instalación de un segundo SGBD, el mismo SQL procedural en PL/pgSQL (`fn_calcular_total`, los 4 SP y los 5 triggers) y la conectividad con un segundo driver (`pg`). La app no escribe en Supabase y no hay roles de aplicación ni grants por perfil. |
+La base principal se elige con `DB_MOTOR` en `backend/.env`:
 
-### Configurarlo localmente (opcional)
+| `DB_MOTOR` | Base principal | Qué hace el otro motor |
+|------------|----------------|------------------------|
+| `mysql` (por defecto) | MySQL 8 local, cuentas `bison_*` por rol | Supabase responde solo lectura con `bison_lectura`, para la tarjeta de conectividad |
+| `supabase` | Supabase (PostgreSQL 17): toda la app lee y escribe ahí | MySQL es opcional: si no está corriendo, la tarjeta de conectividad lo marca como no disponible |
 
-1. Copia `backend/.env.example` como `backend/.env` y llena las variables `SUPABASE_*`: `SUPABASE_HOST` (Supabase → Connect → Session pooler), `SUPABASE_TENANT`, `SUPABASE_PASS` (contraseña de la cuenta `bison_lectura`) y `SUPABASE_ADMIN_URL` (conexión del usuario `postgres`, solo para instalar). Los demás (`SUPABASE_PORT`, `SUPABASE_DB`, `SUPABASE_SCHEMA`, `SUPABASE_SSL`, `SUPABASE_USER`) traen valor por defecto.
+Los dos motores tienen el mismo esquema `cafeteria_tec2`, los mismos datos, `fn_calcular_total`, los 4 SP, los 5 triggers y los mismos 5 roles con los mismos privilegios (`database/postgres/roles.sql`). Las rutas escriben el SQL una sola vez con `?`; `backend/src/db.js` elige `bd/mysql.js` (`mysql2`) o `bd/postgres.js` (`pg`), que convierte `?` a `$1`, usa `RETURNING` en lugar de `LAST_INSERT_ID()`, abre la transacción de cada `CALL` y traduce los SQLSTATE de PostgreSQL a los mismos errores HTTP.
+
+### Usar Supabase como base principal
+
+1. Copia `backend/.env.example` como `backend/.env` y llena:
 
    ```
+   DB_MOTOR=supabase
    SUPABASE_HOST=aws-<n>-<región>.pooler.supabase.com
    SUPABASE_TENANT=<id-del-proyecto>
-   SUPABASE_PASS=<contraseña-de-bison_lectura>
+   SUPABASE_APP_PASS=<contraseña-nueva-para-bison_app>
+   SUPABASE_PASS=<contraseña-nueva-para-bison_lectura>
    SUPABASE_ADMIN_URL=postgresql://postgres.<id-del-proyecto>:<contraseña-admin>@aws-<n>-<región>.pooler.supabase.com:5432/postgres
    ```
 
-2. Instala el esquema y los datos en Supabase:
+   `SUPABASE_HOST` y `SUPABASE_ADMIN_URL` salen de Supabase → **Connect → Session pooler** (puerto 5432). El modo *Transaction pooler* (6543) no sirve: no conserva el `SET ROLE` de cada conexión. `SUPABASE_APP_PASS` y `SUPABASE_PASS` las inventas tú; el instalador crea las cuentas con ellas. Los demás (`SUPABASE_PORT`, `SUPABASE_DB`, `SUPABASE_SCHEMA`, `SUPABASE_SSL`, `SUPABASE_USER`, `SUPABASE_APP_USER`) traen valor por defecto.
+
+2. Instala el esquema, los datos, el SQL procedural y los roles, y arranca:
 
    ```powershell
    cd backend
@@ -127,14 +139,28 @@ GitHub Pages solo sirve archivos estáticos, no puede correr el backend ni MySQL
    npm start
    ```
 
-   El script ejecuta `database/postgres/cafeteria_tec2.sql`, `seed.sql` y `procedural.sql`, en ese orden y en una sola transacción. `procedural.sql` va al final porque el seed ya inserta a mano el historial y los movimientos de inventario: si los triggers existieran antes, se duplicarían. Además crea o actualiza el rol `bison_lectura` (solo `USAGE` en el esquema y `SELECT`) e imprime los conteos de tablas, rutinas y triggers. Instala en el esquema `cafeteria_tec2` y no toca el esquema `public`.
+   Al arrancar, la consola muestra `BD PostgreSQL (Supabase): esquema cafeteria_tec2@…`. MySQL ya no hace falta.
+
+   El instalador ejecuta `database/postgres/cafeteria_tec2.sql`, `seed.sql`, `procedural.sql` y `roles.sql`, en ese orden y en una sola transacción. `procedural.sql` va después del seed porque el seed ya inserta a mano el historial y los movimientos de inventario: si los triggers existieran antes, se duplicarían. Luego crea o actualiza las cuentas:
+
+   - `bison_app`: la usa la API. No tiene privilegios propios: es miembro de `rol_publico` … `rol_admin` sin heredarlos, y cada conexión hace `SET ROLE` al rol del perfil, igual que las cuentas `bison_*` de MySQL.
+   - `bison_lectura`: solo `USAGE` en el esquema y `SELECT`.
+
+   **Ojo:** reinstalar borra el esquema `cafeteria_tec2` en Supabase y lo vuelve a crear con el seed (los pedidos que hayan hecho se pierden). No toca el esquema `public`.
 
    `npm run supabase:probar` ejecuta 9 pruebas de las funciones, los SP y los triggers en Supabase: historial inicial, descuento y devolución de inventario, transición inválida, stock insuficiente, actor del cambio de estado, asignación de repartidor y reseñas. Cada prueba termina en `ROLLBACK` y no deja datos.
-3. Abre <http://localhost:3000/api/conectividad> o, como admin, **Reportes → Conectividad: MySQL y Supabase**. La tarjeta ejecuta la misma consulta con `?` en MySQL y con `$1` en Supabase y compara el resultado.
 
-Sin variables `SUPABASE_*` la app funciona igual: MySQL responde normal y la tarjeta muestra el error de Supabase.
+3. Abre <http://localhost:3000>. `npm run prueba` recorre el flujo completo contra el motor elegido. Como admin, **Reportes → Conectividad: MySQL y Supabase** ejecuta la misma consulta con `?` en MySQL y con `$1` en Supabase y compara el resultado.
+
+Para volver a MySQL basta con `DB_MOTOR=mysql` (o quitar la línea) y reiniciar el backend.
 
 > `backend/.env` está en `.gitignore`. Nunca subas contraseñas ni la URL de administración al repositorio.
+
+### Diferencias de roles y transacciones en PostgreSQL
+
+- En MySQL hay una cuenta por rol; en Supabase una sola cuenta (`bison_app`) que activa el rol con `SET ROLE`. En los dos casos la BD niega lo que el rol no tiene (lo muestra **Reportes → Privilegios** del admin).
+- Los SP de MySQL son `SQL SECURITY DEFINER` por defecto; en PostgreSQL son `SECURITY INVOKER`, así que `roles.sql` los cambia a `SECURITY DEFINER`. También `fn_rol_usuario`: las vistas leen tablas con los privilegios de su dueño, pero las funciones que llaman corren con los del usuario actual.
+- En PostgreSQL el SP no abre ni cierra la transacción: la API hace `BEGIN ISOLATION LEVEL SERIALIZABLE; CALL sp_crear_pedido(…); COMMIT;` y reintenta hasta 3 veces si PostgreSQL aborta con `40001` (conflicto de serialización).
 
 ### Diferencias de sintaxis MySQL vs PostgreSQL
 
@@ -173,9 +199,9 @@ Sin variables `SUPABASE_*` la app funciona igual: MySQL responde normal y la tar
 | **1. DDL e integridad** | `cafeteria_tec2.sql` sección 1: 25 tablas con PK, FK con `ON DELETE` explícito, `UNIQUE`, `CHECK` (dominio de correo, precio > 0, existencias ≥ 0, calificación 1-5, fechas de entrega en orden, pago con fecha), `DEFAULT`, `NOT NULL` y `ENUM`. El mismo DDL se instaló en un segundo SGBD (PostgreSQL/Supabase, `database/postgres/`) con sus diferencias de sintaxis: `IDENTITY`, `VARCHAR` + `CHECK` en lugar de `ENUM`, `TIMESTAMP`. |
 | **2. DML, joins, subconsultas y vistas** | Sección 3: `v_pedidos_detalle` (JOIN de 11 tablas y subconsulta correlacionada), `v_reporte_*`, `v_productos_sin_ventas` (`NOT EXISTS`), `v_estudiantes_sobre_promedio` (subconsulta en `HAVING`). La API hace los `INSERT`, `UPDATE` y `DELETE` con consultas preparadas. |
 | **3. Roles y privilegios** | Sección 4: roles `rol_publico`, `rol_estudiante`, `rol_cafeteria`, `rol_repartidor` y `rol_admin`, y una cuenta `bison_*` por rol. Hay privilegios por columna, como `UPDATE (leida)` y `UPDATE (disponible)`. El estudiante no puede hacer `INSERT` en `pedido`: solo puede ejecutar `sp_crear_pedido`. La API abre la conexión con la cuenta del rol de la sesión y ejecuta `SET ROLE`. La pantalla **Reportes** del admin prueba los privilegios en vivo. |
-| **4. Transacciones ACID** | `sp_crear_pedido` usa `SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`, `START TRANSACTION`, `SELECT … FOR UPDATE`, inserta pedido, detalle, entrega y pago, y termina en `COMMIT`. Si algo falla, un `EXIT HANDLER` hace `ROLLBACK` y `RESIGNAL`. `sp_cambiar_estado` usa `READ COMMITTED`. Del lado del cliente, `db.js → transaccion()` (registro, alta de usuario o producto, ajuste de inventario) hace `SET TRANSACTION ISOLATION LEVEL`, `beginTransaction`, `commit` y `rollback`. |
+| **4. Transacciones ACID** | `sp_crear_pedido` usa `SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`, `START TRANSACTION`, `SELECT … FOR UPDATE`, inserta pedido, detalle, entrega y pago, y termina en `COMMIT`. Si algo falla, un `EXIT HANDLER` hace `ROLLBACK` y `RESIGNAL`. `sp_cambiar_estado` usa `READ COMMITTED`. Del lado del cliente, `db.js → transaccion()` (en `bd/mysql.js` o `bd/postgres.js`) (registro, alta de usuario o producto, ajuste de inventario) hace `SET TRANSACTION ISOLATION LEVEL`, `beginTransaction`, `commit` y `rollback`. |
 | **5. SQL procedural** | Funciones `fn_calcular_total` y `fn_rol_usuario`. Procedimientos `sp_crear_pedido`, `sp_cambiar_estado`, `sp_asignar_repartidor` y `sp_registrar_resena`. Triggers: `trg_pedido_historial_inicial`, `trg_pedido_valida_transicion`, `trg_pedido_audita_estado` (historial más devolución de inventario al rechazar), `trg_detalle_descuenta_inventario` y `trg_resena_valida_entregado`. Los mismos objetos están portados a PL/pgSQL en Supabase (`database/postgres/procedural.sql`) y los comprueba `npm run supabase:probar`. |
-| **6. Conectividad** | `backend/src/db.js` usa el driver `mysql2`, que en Node.js cumple el papel de JDBC u ODBC: pool de conexiones (`DataSource`), `execute` con `?` (`PreparedStatement`), `CALL` con parámetros `OUT` (`CallableStatement`), y `beginTransaction`, `commit`, `rollback` y nivel de aislamiento (`Connection`). Un segundo driver, `pg` (`backend/src/supabase.js`), conecta con Supabase: `Pool` (≈ `DataSource`) y `query` con `$1` (≈ `PreparedStatement`). `GET /api/conectividad` ejecuta la misma consulta en ambos motores y compara los resultados. |
+| **6. Conectividad** | `backend/src/bd/mysql.js` usa el driver `mysql2`, que en Node.js cumple el papel de JDBC u ODBC: pool de conexiones (`DataSource`), `execute` con `?` (`PreparedStatement`), `CALL` con parámetros `OUT` (`CallableStatement`), y `beginTransaction`, `commit`, `rollback` y nivel de aislamiento (`Connection`). Un segundo driver, `pg` (`backend/src/bd/postgres.js` y `supabase.js`), conecta con Supabase: `Pool` (≈ `DataSource`), `query` con `$1` (≈ `PreparedStatement`) y `CALL` dentro de `BEGIN ISOLATION LEVEL … / COMMIT`. Con `DB_MOTOR` la app entera corre sobre cualquiera de los dos. `GET /api/conectividad` ejecuta la misma consulta en ambos motores y compara los resultados. |
 
 ## Reglas de negocio implementadas
 

@@ -3,7 +3,7 @@
  * almacenados (CallableStatement): la lógica, la transacción y las reglas
  * de quién puede avanzar cada estado viven en la base de datos.
  */
-import { conConexion, consultar, consultarUno } from '../db.js';
+import { consultar, consultarUno, llamar } from '../db.js';
 import { ErrorApi } from '../errores.js';
 import { entero, opcion, texto } from '../validacion.js';
 
@@ -60,12 +60,10 @@ export function registrar(enrutador) {
       cantidad: entero(linea?.cantidad, `lineas[${indice}].cantidad`, { min: 1, max: 99 }),
     }));
 
-    const { id_pedido: idPedido } = await conConexion(usuario.rol, async conexion => {
-      await conexion.query('CALL sp_crear_pedido(?, ?, ?, ?, ?, @id_pedido, @total)',
-        [usuario.id, modalidad, idUbicacion, notas, JSON.stringify(lineas)]);
-      const [[salida]] = await conexion.query('SELECT @id_pedido AS id_pedido, @total AS total');
-      return salida;
-    });
+    // En MySQL el SP abre su propia transacción SERIALIZABLE; en PostgreSQL la abre llamar().
+    const { id_pedido: idPedido } = await llamar(usuario.rol, 'sp_crear_pedido',
+      [usuario.id, modalidad, idUbicacion, notas, JSON.stringify(lineas)],
+      { salidas: ['id_pedido', 'total'], aislamiento: 'SERIALIZABLE' });
     return { estado: 201, datos: await buscarPedidoVisible(usuario, idPedido) };
   });
 
@@ -111,14 +109,14 @@ export function registrar(enrutador) {
   enrutador.patch('/api/pedidos/:id/estado', { roles: ['cafeteria', 'admin', 'repartidor'] }, async ({ usuario, cuerpo, parametros }) => {
     const idPedido = entero(parametros.id, 'id', { min: 1 });
     const estado = opcion(cuerpo.estado, 'estado', ESTADOS);
-    await consultar(usuario.rol, 'CALL sp_cambiar_estado(?, ?, ?)', [idPedido, estado, usuario.id]);
+    await llamar(usuario.rol, 'sp_cambiar_estado', [idPedido, estado, usuario.id]);
     return buscarPedidoVisible(usuario, idPedido);
   });
 
   // Repartidor toma una entrega libre: CALL sp_asignar_repartidor
   enrutador.post('/api/pedidos/:id/asignar', { roles: ['repartidor'] }, async ({ usuario, parametros }) => {
     const idPedido = entero(parametros.id, 'id', { min: 1 });
-    await consultar(usuario.rol, 'CALL sp_asignar_repartidor(?, ?)', [idPedido, usuario.id]);
+    await llamar(usuario.rol, 'sp_asignar_repartidor', [idPedido, usuario.id]);
     return buscarPedidoVisible(usuario, idPedido);
   });
 
@@ -127,7 +125,7 @@ export function registrar(enrutador) {
     const idPedido = entero(parametros.id, 'id', { min: 1 });
     const calificacion = entero(cuerpo.calificacion, 'calificacion', { min: 1, max: 5 });
     const comentario = texto(cuerpo.comentario, 'comentario', { requerido: false, max: 500 });
-    await consultar(usuario.rol, 'CALL sp_registrar_resena(?, ?, ?, ?)', [idPedido, usuario.id, calificacion, comentario]);
+    await llamar(usuario.rol, 'sp_registrar_resena', [idPedido, usuario.id, calificacion, comentario]);
     return { estado: 201, datos: await buscarPedidoVisible(usuario, idPedido) };
   });
 

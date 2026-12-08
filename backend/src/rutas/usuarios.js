@@ -35,26 +35,25 @@ export function registrar(enrutador) {
     const { nombres, apellidos } = separarNombre(nombre);
 
     const idUsuario = await transaccion(usuario.rol, 'READ COMMITTED', async conexion => {
-      const [resultado] = await conexion.execute(
+      const id = await conexion.insertar(
         'INSERT INTO usuario (nombres, apellidos, correo, contrasena_hash) VALUES (?, ?, ?, ?)',
-        [nombres, apellidos, correo, generarHash(contrasena)]);
-      const id = resultado.insertId;
+        [nombres, apellidos, correo, generarHash(contrasena)], 'id_usuario');
       if (rol === 'estudiante') {
-        await conexion.execute(
+        await conexion.consultar(
           'INSERT INTO estudiante (id_usuario, numero_control, carrera, semestre) VALUES (?, ?, ?, ?)',
           [id, texto(cuerpo.numero_control, 'numero_control', { requerido: false, max: 15 }) ?? correo.split('@')[0].slice(0, 15).toUpperCase(),
             texto(cuerpo.carrera, 'carrera', { requerido: false, max: 100 }) ?? 'Sin especificar',
             entero(cuerpo.semestre, 'semestre', { requerido: false, min: 1, max: 14 }) ?? 1]);
       } else if (rol === 'cafeteria') {
         const idCafeteria = entero(cuerpo.id_cafeteria, 'id_cafeteria', { requerido: false, min: 1 })
-          ?? (await conexion.query('SELECT MIN(id_cafeteria) AS id FROM cafeteria'))[0][0].id;
-        await conexion.execute('INSERT INTO personal_cafeteria (id_usuario, id_cafeteria, puesto) VALUES (?, ?, ?)',
+          ?? (await conexion.consultarUno('SELECT MIN(id_cafeteria) AS id FROM cafeteria')).id;
+        await conexion.consultar('INSERT INTO personal_cafeteria (id_usuario, id_cafeteria, puesto) VALUES (?, ?, ?)',
           [id, idCafeteria, texto(cuerpo.puesto, 'puesto', { requerido: false, max: 50 }) ?? 'Personal']);
       } else if (rol === 'repartidor') {
-        await conexion.execute('INSERT INTO repartidor (id_usuario, tipo_vehiculo) VALUES (?, ?)',
+        await conexion.consultar('INSERT INTO repartidor (id_usuario, tipo_vehiculo) VALUES (?, ?)',
           [id, texto(cuerpo.tipo_vehiculo, 'tipo_vehiculo', { requerido: false, max: 30 }) ?? 'A pie']);
       } else {
-        await conexion.execute('INSERT INTO administrador (id_usuario, nivel_acceso) VALUES (?, 1)', [id]);
+        await conexion.consultar('INSERT INTO administrador (id_usuario, nivel_acceso) VALUES (?, 1)', [id]);
       }
       return id;
     }).catch(error => {

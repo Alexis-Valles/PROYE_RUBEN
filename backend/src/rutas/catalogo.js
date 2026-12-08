@@ -3,7 +3,7 @@
  * puntos de entrega. Lectura con la cuenta 'publico'; escritura con la
  * cuenta del rol que inició sesión (cafeteria o admin).
  */
-import { consultar, consultarUno, transaccion } from '../db.js';
+import { consultar, consultarUno, insertar, transaccion } from '../db.js';
 import { ErrorApi } from '../errores.js';
 import { booleano, decimal, entero, texto } from '../validacion.js';
 
@@ -26,13 +26,13 @@ function productoDesdeFila(fila) {
 /** Cafetería del usuario que gestiona: la suya si es personal; la indicada o la primera si es admin. */
 async function cafeteriaDelGestor(conexion, usuario, idSolicitado) {
   if (usuario.rol === 'cafeteria') {
-    const [[fila]] = await conexion.execute(
+    const fila = await conexion.consultarUno(
       'SELECT id_cafeteria FROM personal_cafeteria WHERE id_usuario = ?', [usuario.id]);
     if (!fila) throw new ErrorApi(403, 'Tu cuenta no está asignada a una cafetería');
     return fila.id_cafeteria;
   }
   if (idSolicitado) return idSolicitado;
-  const [[fila]] = await conexion.query('SELECT MIN(id_cafeteria) AS id_cafeteria FROM cafeteria');
+  const fila = await conexion.consultarUno('SELECT MIN(id_cafeteria) AS id_cafeteria FROM cafeteria');
   return fila.id_cafeteria;
 }
 
@@ -53,14 +53,14 @@ function leerProducto(cuerpo, parcial = false) {
 
 /** Registra un ajuste de inventario (diferencia firmada) dentro de la transacción abierta. */
 async function ajustarInventario(conexion, idProducto, existenciasNuevas, idUsuario) {
-  const [[inventario]] = await conexion.execute(
+  const inventario = await conexion.consultarUno(
     'SELECT id_inventario, existencias FROM inventario WHERE id_producto = ? FOR UPDATE', [idProducto]);
   if (!inventario) throw new ErrorApi(404, 'Producto sin inventario');
   const diferencia = existenciasNuevas - inventario.existencias;
   if (diferencia === 0) return;
-  await conexion.execute('UPDATE inventario SET existencias = ? WHERE id_inventario = ?',
+  await conexion.consultar('UPDATE inventario SET existencias = ? WHERE id_inventario = ?',
     [existenciasNuevas, inventario.id_inventario]);
-  await conexion.execute(
+  await conexion.consultar(
     "INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad) VALUES (?, ?, 'ajuste', ?)",
     [inventario.id_inventario, idUsuario, diferencia]);
 }
@@ -73,9 +73,9 @@ export function registrar(enrutador) {
   enrutador.post('/api/categorias', { roles: GESTORES }, async ({ usuario, cuerpo }) => {
     const nombre = texto(cuerpo.nombre, 'nombre', { max: 60 });
     const descripcion = texto(cuerpo.descripcion, 'descripcion', { requerido: false });
-    const resultado = await consultar(usuario.rol,
-      'INSERT INTO categoria (nombre, descripcion) VALUES (?, ?)', [nombre, descripcion]);
-    return { estado: 201, datos: { id_categoria: resultado.insertId, nombre, descripcion } };
+    const idCategoria = await insertar(usuario.rol,
+      'INSERT INTO categoria (nombre, descripcion) VALUES (?, ?)', [nombre, descripcion], 'id_categoria');
+    return { estado: 201, datos: { id_categoria: idCategoria, nombre, descripcion } };
   });
 
   enrutador.put('/api/categorias/:id', { roles: GESTORES }, async ({ usuario, cuerpo, parametros }) => {
@@ -113,8 +113,8 @@ export function registrar(enrutador) {
     const condiciones = [];
     const parametros = [];
     if (consulta.get('categoria')) { condiciones.push('categoria = ?'); parametros.push(consulta.get('categoria')); }
-    if (consulta.get('q')) { condiciones.push('nombre LIKE ?'); parametros.push(`%${consulta.get('q')}%`); }
-    if (consulta.get('solo_disponibles') === 'true') condiciones.push('se_puede_pedir = 1');
+    if (consulta.get('q')) { condiciones.push('LOWER(nombre) LIKE LOWER(?)'); parametros.push(`%${consulta.get('q')}%`); }
+    if (consulta.get('solo_disponibles') === 'true') condiciones.push('se_puede_pedir = TRUE');
     const donde = condiciones.length ? ` WHERE ${condiciones.join(' AND ')}` : '';
     const filas = await consultar('publico', `${SELECT_CATALOGO}${donde} ORDER BY categoria, nombre`, parametros);
     return filas.map(productoDesdeFila);
@@ -132,23 +132,21 @@ export function registrar(enrutador) {
     const datos = leerProducto(cuerpo);
     const producto = await transaccion(usuario.rol, 'READ COMMITTED', async conexion => {
       const idCafeteria = await cafeteriaDelGestor(conexion, usuario, entero(cuerpo.id_cafeteria, 'id_cafeteria', { requerido: false, min: 1 }));
-      const [resultado] = await conexion.execute(
+      const idProducto = await conexion.insertar(
         `INSERT INTO producto (id_cafeteria, id_categoria, nombre, descripcion, precio, minutos_preparacion, url_imagen, disponible)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [idCafeteria, datos.id_categoria, datos.nombre, datos.descripcion, datos.precio,
           datos.minutos_preparacion ?? 0, datos.url_imagen ?? 'recursos/imagenes/producto-sin-imagen.svg',
-          datos.disponible ?? true]);
-      const idProducto = resultado.insertId;
-      const [inventario] = await conexion.execute(
+          datos.disponible ?? true], 'id_producto');
+      const idInventario = await conexion.insertar(
         'INSERT INTO inventario (id_producto, existencias, existencias_minimas) VALUES (?, ?, ?)',
-        [idProducto, datos.existencias ?? 0, datos.existencias_minimas ?? 5]);
+        [idProducto, datos.existencias ?? 0, datos.existencias_minimas ?? 5], 'id_inventario');
       if (datos.existencias) {
-        await conexion.execute(
+        await conexion.consultar(
           "INSERT INTO movimiento_inventario (id_inventario, id_usuario, tipo_movimiento, cantidad) VALUES (?, ?, 'entrada', ?)",
-          [inventario.insertId, usuario.id, datos.existencias]);
+          [idInventario, usuario.id, datos.existencias]);
       }
-      const [[fila]] = await conexion.execute(`${SELECT_CATALOGO} WHERE id_producto = ?`, [idProducto]);
-      return fila;
+      return conexion.consultarUno(`${SELECT_CATALOGO} WHERE id_producto = ?`, [idProducto]);
     });
     return { estado: 201, datos: productoDesdeFila(producto) };
   });
@@ -157,7 +155,7 @@ export function registrar(enrutador) {
     const id = entero(parametros.id, 'id', { min: 1 });
     const datos = leerProducto(cuerpo);
     const producto = await transaccion(usuario.rol, 'READ COMMITTED', async conexion => {
-      const [resultado] = await conexion.execute(
+      const resultado = await conexion.consultar(
         `UPDATE producto
             SET nombre = ?, descripcion = ?, precio = ?, id_categoria = ?,
                 minutos_preparacion = COALESCE(?, minutos_preparacion),
@@ -168,8 +166,7 @@ export function registrar(enrutador) {
           datos.minutos_preparacion, datos.url_imagen, datos.disponible, id]);
       if (!resultado.affectedRows) throw new ErrorApi(404, 'Producto no encontrado');
       if (datos.existencias !== null) await ajustarInventario(conexion, id, datos.existencias, usuario.id);
-      const [[fila]] = await conexion.execute(`${SELECT_CATALOGO} WHERE id_producto = ?`, [id]);
-      return fila;
+      return conexion.consultarUno(`${SELECT_CATALOGO} WHERE id_producto = ?`, [id]);
     });
     return productoDesdeFila(producto);
   });

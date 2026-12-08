@@ -2,7 +2,7 @@
   "name": "bison-delivery-api",
   "version": "1.0.0",
   "private": true,
-  "description": "API REST de Bison Delivery (Node.js + mysql2) sobre la BD cafeteria_tec2",
+  "description": "API REST de Bison Delivery (Node.js + mysql2 o pg) sobre la BD cafeteria_tec2",
   "type": "module",
   "main": "src/servidor.js",
   "scripts": {

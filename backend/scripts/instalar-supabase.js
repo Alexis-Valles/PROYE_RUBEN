@@ -1,12 +1,17 @@
 /**
  * Instala la versión PostgreSQL de cafeteria_tec2 en Supabase (tablas, vistas,
- * datos y el SQL procedural: funciones, procedimientos y triggers) y crea una
- * cuenta de solo lectura. MySQL sigue siendo la fuente de verdad; esto es un
- * SGBD adicional. Pruebas del SQL procedural: npm run supabase:probar
+ * datos, el SQL procedural y los roles por perfil) y crea las cuentas:
+ *   - bison_app (SUPABASE_APP_PASS): la usa la API con DB_MOTOR=supabase.
+ *     Es miembro de rol_publico… rol_admin sin heredar sus privilegios: cada
+ *     conexión hace SET ROLE, como en MySQL.
+ *   - bison_lectura (SUPABASE_PASS): solo lectura, para la tarjeta de
+ *     conectividad cuando MySQL es la base principal.
+ * Pruebas del SQL procedural: npm run supabase:probar
  *
  * Uso: npm run supabase:instalar
- * Variables (.env): SUPABASE_ADMIN_URL, SUPABASE_PASS,
- *                   SUPABASE_SCHEMA (cafeteria_tec2), SUPABASE_USER (bison_lectura)
+ * Variables (.env): SUPABASE_ADMIN_URL y al menos una de SUPABASE_APP_PASS o SUPABASE_PASS;
+ *                   SUPABASE_SCHEMA (cafeteria_tec2), SUPABASE_USER (bison_lectura),
+ *                   SUPABASE_APP_USER (bison_app)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,10 +23,26 @@ const urlAdmin = process.env.SUPABASE_ADMIN_URL;
 const esquema = process.env.SUPABASE_SCHEMA || 'cafeteria_tec2';
 const usuario = process.env.SUPABASE_USER || 'bison_lectura';
 const contrasena = process.env.SUPABASE_PASS;
+const usuarioApp = process.env.SUPABASE_APP_USER || 'bison_app';
+const contrasenaApp = process.env.SUPABASE_APP_PASS;
+const ROLES_APP = ['rol_publico', 'rol_estudiante', 'rol_cafeteria', 'rol_repartidor', 'rol_admin'];
 
-if (!urlAdmin || !contrasena) {
-  console.error('Faltan variables: define SUPABASE_ADMIN_URL y SUPABASE_PASS en backend/.env');
+if (!urlAdmin || !(contrasena || contrasenaApp)) {
+  console.error('Faltan variables: define SUPABASE_ADMIN_URL y SUPABASE_APP_PASS (o SUPABASE_PASS) en backend/.env');
   process.exit(1);
+}
+
+/** Crea la cuenta LOGIN o le cambia la contraseña si ya existe. */
+async function cuentaLogin(nombre, clave) {
+  const rol = cliente.escapeIdentifier(nombre);
+  const literal = cliente.escapeLiteral(clave);
+  const existe = await cliente.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [nombre]);
+  if (existe.rowCount === 0) {
+    await cliente.query(`CREATE ROLE ${rol} LOGIN PASSWORD ${literal} NOSUPERUSER NOCREATEDB NOCREATEROLE`);
+  } else {
+    await cliente.query(`ALTER ROLE ${rol} PASSWORD ${literal}`);
+  }
+  return rol;
 }
 
 const cliente = new pg.Client({ connectionString: urlAdmin, ssl: { rejectUnauthorized: false } });
@@ -36,7 +57,7 @@ try {
   // durante el seed, esas filas se duplicarían.
   await cliente.query('BEGIN');
   try {
-    for (const archivo of ['cafeteria_tec2.sql', 'seed.sql', 'procedural.sql']) {
+    for (const archivo of ['cafeteria_tec2.sql', 'seed.sql', 'procedural.sql', 'roles.sql']) {
       await cliente.query(fs.readFileSync(path.join(carpetaSql, archivo), 'utf8'));
       console.log(`✓ ${archivo}`);
     }
@@ -46,19 +67,30 @@ try {
     throw error;
   }
 
-  // Cuenta de solo lectura: LOGIN, sin otros atributos ni privilegios
-  const rol = cliente.escapeIdentifier(usuario);
-  const clave = cliente.escapeLiteral(contrasena);
-  const existe = await cliente.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [usuario]);
-  if (existe.rowCount === 0) {
-    await cliente.query(`CREATE ROLE ${rol} LOGIN PASSWORD ${clave} NOSUPERUSER NOCREATEDB NOCREATEROLE`);
-  } else {
-    await cliente.query(`ALTER ROLE ${rol} PASSWORD ${clave}`);
-  }
   const sch = cliente.escapeIdentifier(esquema);
-  await cliente.query(`GRANT USAGE ON SCHEMA ${sch} TO ${rol}`);
-  await cliente.query(`GRANT SELECT ON ALL TABLES IN SCHEMA ${sch} TO ${rol}`);
-  console.log(`✓ Cuenta de solo lectura "${usuario}" lista`);
+
+  // Cuenta de la API (DB_MOTOR=supabase): sin privilegios propios; solo puede
+  // activar (SET ROLE) uno de los 5 roles de roles.sql.
+  if (contrasenaApp) {
+    const rolApp = await cuentaLogin(usuarioApp, contrasenaApp);
+    await cliente.query(`ALTER ROLE ${rolApp} NOINHERIT`);
+    for (const rolBd of ROLES_APP) {
+      await cliente.query(`GRANT ${cliente.escapeIdentifier(rolBd)} TO ${rolApp} WITH INHERIT FALSE, SET TRUE`);
+    }
+    console.log(`✓ Cuenta de la API "${usuarioApp}" lista (SET ROLE a ${ROLES_APP.join(', ')})`);
+  } else {
+    console.log('· Sin SUPABASE_APP_PASS: no se creó la cuenta de la API (necesaria para DB_MOTOR=supabase)');
+  }
+
+  // Cuenta de solo lectura: LOGIN, sin otros atributos ni privilegios
+  if (contrasena) {
+    const rol = await cuentaLogin(usuario, contrasena);
+    await cliente.query(`GRANT USAGE ON SCHEMA ${sch} TO ${rol}`);
+    await cliente.query(`GRANT SELECT ON ALL TABLES IN SCHEMA ${sch} TO ${rol}`);
+    // Tres vistas llaman a fn_rol_usuario, que roles.sql quitó a PUBLIC.
+    await cliente.query(`GRANT EXECUTE ON FUNCTION ${sch}.fn_rol_usuario(integer) TO ${rol}`);
+    console.log(`✓ Cuenta de solo lectura "${usuario}" lista`);
+  }
 
   // Resumen: filas por tabla y número de vistas
   const tablas = await cliente.query(
